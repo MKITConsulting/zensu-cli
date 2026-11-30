@@ -793,8 +793,8 @@ pull request range, the `pull_request` event, `GITHUB_WORKSPACE`, the run URL an
   files uploads nothing; more than 10,000 files fail.
 
 On GitHub Actions use the action `MKITConsulting/zensu-cli/actions/coverage`,
-pinned by commit SHA, on Linux, macOS or Windows runners (Windows needs a
-release of the action after v0.23.0); it installs the matching CLI release,
+pinned by commit SHA, on Linux, macOS or Windows runners (Windows needs the
+action at v0.24.0 or later); it installs the matching CLI release,
 requires its signature and runs all three.
 
 ## Enum vocabularies

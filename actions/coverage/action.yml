@@ -29,7 +29,7 @@ inputs:
   version:
     description: 'Zensu CLI release to install; defaults to the release this action belongs to'
     required: false
-    default: 'v0.23.0'
+    default: 'v0.24.0'
   release-url:
     description: 'Base URL of a mirror of the zensu-cli release downloads (<url>/<tag>/<asset>); defaults to the GitHub releases'
     required: false

@@ -196,11 +196,17 @@ func TestActionInstall_AnUnsignedLatestReleaseAlwaysFails(t *testing.T) {
 	release := newFakeRelease(t, "v0.18.0", fakeBinary, newSigningKey(t))
 	release.remove(release.checksums + ".sig")
 	script := pointedAt(t, patchedInstallScript(t, t.TempDir(), newSigningKey(t).public), release, unixDownloads)
-	for _, require := range []string{"", "0", "1"} {
-		res := runInstallScript(t, script, map[string]string{"ZENSU_REQUIRE_SIGNATURE": require})
-		want := "error: could not download the signature zensu_0.18.0_checksums.txt.sig of the latest release v0.18.0; the latest zensu release is always signed, so nothing is installed without it\n"
-		if res.exitCode != 1 || !strings.HasSuffix(res.output, want) || res.installed(t) {
-			t.Fatalf("require=%q: exit %d, output:\n%s", require, res.exitCode, res.output)
+	want := "error: could not download the signature zensu_0.18.0_checksums.txt.sig of the latest release v0.18.0; the latest zensu release is always signed, so nothing is installed without it\n"
+	for _, version := range []string{"", "latest"} {
+		for _, require := range []string{"", "0", "1"} {
+			env := map[string]string{"ZENSU_REQUIRE_SIGNATURE": require}
+			if version != "" {
+				env["ZENSU_VERSION"] = version
+			}
+			res := runInstallScript(t, script, env)
+			if res.exitCode != 1 || !strings.HasSuffix(res.output, want) || res.installed(t) {
+				t.Fatalf("ZENSU_VERSION=%q require=%q: exit %d, output:\n%s", version, require, res.exitCode, res.output)
+			}
 		}
 	}
 	if release.requested(release.archive) {
@@ -236,16 +242,9 @@ func TestActionInstall_AMissingSignatureOfAnUnsignedReleaseFailsOnlyWhenRequired
 }
 
 func TestActionInstall_AMissingVerifierFailsOnlyWhenRequired(t *testing.T) {
-	for name, fake := range map[string]string{
-		"libressl":                "#!/bin/sh\necho 'LibreSSL 3.3.6'\n",
-		"openssl3 no ed25519":     "#!/bin/sh\ncase \"$1\" in\nversion) echo 'OpenSSL 3.0.13 30 Jan 2024' ;;\nbase64) cat >/dev/null; printf x ;;\n*) exit 1 ;;\nesac\n",
-		"accepts every signature": "#!/bin/sh\ncase \"$1\" in\nversion) echo 'OpenSSL 3.0.13 30 Jan 2024' ;;\nbase64) cat >/dev/null; printf x ;;\nesac\nexit 0\n",
-	} {
+	requireUnixRunner(t)
+	for name, verifier := range unusableVerifiers(t) {
 		_, release, script := installFixture(t)
-		verifier := filepath.Join(t.TempDir(), "openssl")
-		if err := os.WriteFile(verifier, []byte(fake), 0o755); err != nil {
-			t.Fatal(err)
-		}
 		env := map[string]string{"ZENSU_VERSION": installTag, "ZENSU_RELEASE_URL": release.server.URL, "ZENSU_OPENSSL": verifier}
 
 		env["ZENSU_REQUIRE_SIGNATURE"] = "1"

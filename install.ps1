@@ -275,9 +275,14 @@
         }
     }
 
+    function Get-DownloadProtocol($Protocol) {
+        if ([int]$Protocol -eq 0) { return $Protocol }
+        return $Protocol -bor [Net.SecurityProtocolType]::Tls12
+    }
+
     $protocol = [Net.ServicePointManager]::SecurityProtocol
     try {
-        [Net.ServicePointManager]::SecurityProtocol = $protocol -bor [Net.SecurityProtocolType]::Tls12
+        [Net.ServicePointManager]::SecurityProtocol = Get-DownloadProtocol $protocol
         Invoke-Installer
     } finally {
         [Net.ServicePointManager]::SecurityProtocol = $protocol

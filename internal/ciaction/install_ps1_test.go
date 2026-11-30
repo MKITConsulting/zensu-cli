@@ -171,23 +171,6 @@ func pathWithOpenSSL(t *testing.T) string {
 	return filepath.Dir(requireOpenSSL3(t)) + string(os.PathListSeparator) + os.Getenv("PATH")
 }
 
-func fakeVerifier(t *testing.T, unix, windows string) string {
-	t.Helper()
-	dir := t.TempDir()
-	if runtime.GOOS == "windows" {
-		path := filepath.Join(dir, "openssl.cmd")
-		if err := os.WriteFile(path, []byte(windows), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
-	path := filepath.Join(dir, "openssl")
-	if err := os.WriteFile(path, []byte(unix), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
 func psQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }
@@ -272,7 +255,7 @@ func TestInstallPS1_TrustsEveryEmbeddedKey(t *testing.T) {
 func TestInstallPS1_UsesTheOpenSSLThatZensuOpensslNames(t *testing.T) {
 	eachPowerShell(t, func(t *testing.T, shell string) {
 		_, release, script := installPS1Fixture(t)
-		libressl := fakeVerifier(t, "#!/bin/sh\necho 'LibreSSL 3.3.6'\n", "@echo off\r\necho LibreSSL 3.3.6\r\n")
+		libressl := fakeLibreSSL(t)
 		res := runInstallPS1(t, shell, script, map[string]string{
 			"ZENSU_VERSION":           installTag,
 			"ZENSU_RELEASE_URL":       release.server.URL,
@@ -365,11 +348,17 @@ func TestInstallPS1_AnUnsignedLatestReleaseAlwaysFails(t *testing.T) {
 		release := newWindowsRelease(t, "v0.18.0", fakeBinary, newSigningKey(t))
 		release.remove(release.checksums + ".sig")
 		script := pointedAt(t, patchedInstallPS1(t, t.TempDir(), newSigningKey(t).public), release, windowsDownloads)
-		for _, require := range []string{"", "0", "1"} {
-			res := runInstallPS1(t, shell, script, map[string]string{"ZENSU_REQUIRE_SIGNATURE": require})
-			want := "error: could not download the signature zensu_0.18.0_checksums.txt.sig of the latest release v0.18.0; the latest zensu release is always signed, so nothing is installed without it\n"
-			if res.exitCode != 1 || !strings.HasSuffix(res.output, want) || res.installed(t) {
-				t.Fatalf("require=%q: exit %d, output:\n%s", require, res.exitCode, res.output)
+		want := "error: could not download the signature zensu_0.18.0_checksums.txt.sig of the latest release v0.18.0; the latest zensu release is always signed, so nothing is installed without it\n"
+		for _, version := range []string{"", "latest"} {
+			for _, require := range []string{"", "0", "1"} {
+				env := map[string]string{"ZENSU_REQUIRE_SIGNATURE": require}
+				if version != "" {
+					env["ZENSU_VERSION"] = version
+				}
+				res := runInstallPS1(t, shell, script, env)
+				if res.exitCode != 1 || !strings.HasSuffix(res.output, want) || res.installed(t) {
+					t.Fatalf("ZENSU_VERSION=%q require=%q: exit %d, output:\n%s", version, require, res.exitCode, res.output)
+				}
 			}
 		}
 		if release.requested(release.archive) {
@@ -408,16 +397,7 @@ func TestInstallPS1_AMissingSignatureOfAnUnsignedReleaseFailsOnlyWhenRequired(t 
 
 func TestInstallPS1_AMissingVerifierFailsOnlyWhenRequired(t *testing.T) {
 	eachPowerShell(t, func(t *testing.T, shell string) {
-		for name, verifier := range map[string]string{
-			"libressl": fakeVerifier(t, "#!/bin/sh\necho 'LibreSSL 3.3.6'\n", "@echo off\r\necho LibreSSL 3.3.6\r\n"),
-			"openssl3 no ed25519": fakeVerifier(t,
-				"#!/bin/sh\ncase \"$1\" in\nversion) echo 'OpenSSL 3.0.13 30 Jan 2024' ;;\n*) exit 1 ;;\nesac\n",
-				"@echo off\r\nif \"%~1\"==\"version\" (\r\n  echo OpenSSL 3.0.13 30 Jan 2024\r\n  exit /b 0\r\n)\r\nexit /b 1\r\n"),
-			"accepts every signature": fakeVerifier(t,
-				"#!/bin/sh\ncase \"$1\" in\nversion) echo 'OpenSSL 3.0.13 30 Jan 2024' ;;\nesac\nexit 0\n",
-				"@echo off\r\nif \"%~1\"==\"version\" echo OpenSSL 3.0.13 30 Jan 2024\r\nexit /b 0\r\n"),
-			"missing path": filepath.Join(t.TempDir(), "absent", "openssl"),
-		} {
+		for name, verifier := range unusableVerifiers(t) {
 			_, release, script := installPS1Fixture(t)
 			env := map[string]string{"ZENSU_VERSION": installTag, "ZENSU_RELEASE_URL": release.server.URL, "ZENSU_OPENSSL": verifier}
 
@@ -458,36 +438,54 @@ func TestInstallPS1_RefusesUnusableVersionsAndMirrors(t *testing.T) {
 func TestInstallPS1_InvokeExpressionKeepsTheCallersSession(t *testing.T) {
 	eachPowerShell(t, func(t *testing.T, shell string) {
 		_, release, script := installPS1Fixture(t)
-		command := "$ErrorActionPreference = 'Continue'; $tls = [Net.ServicePointManager]::SecurityProtocol; " +
-			"try { Invoke-Expression ([IO.File]::ReadAllText(" + psQuote(script) + ")) } catch { Write-Output ('caught: ' + $_.Exception.Message) }; " +
-			"Write-Output ('left: ' + $ErrorActionPreference + ' ' + $ProgressPreference + ' ' + @(Get-Command Invoke-Quiet, Install-Zensu -ErrorAction Ignore).Count + ' ' + [bool](Get-Variable Repo -ErrorAction Ignore) + ' ' + ([Net.ServicePointManager]::SecurityProtocol -eq $tls)); " +
-			"Write-Output 'session survived'"
-		state := "left: Continue Continue 0 False True\nsession survived\n"
+		for protocol, during := range map[string]string{"SystemDefault": "SystemDefault", "Tls11": "Tls11, Tls12"} {
+			command := "$ErrorActionPreference = 'Continue'; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::" + protocol + "; $tls = [Net.ServicePointManager]::SecurityProtocol; " +
+				"$global:downloadProtocols = @(); function global:Invoke-WebRequest { $global:downloadProtocols += [string][Net.ServicePointManager]::SecurityProtocol; Microsoft.PowerShell.Utility\\Invoke-WebRequest @args }; " +
+				"try { Invoke-Expression ([IO.File]::ReadAllText(" + psQuote(script) + ")) } catch { Write-Output ('caught: ' + $_.Exception.Message) }; " +
+				"Write-Output ('downloaded with: [' + (@($global:downloadProtocols | Select-Object -Unique) -join '|') + ']'); " +
+				"Write-Output ('left: ' + $ErrorActionPreference + ' ' + $ProgressPreference + ' ' + @(Get-Command Invoke-Quiet, Install-Zensu -ErrorAction Ignore).Count + ' ' + [bool](Get-Variable Repo -ErrorAction Ignore) + ' ' + ([Net.ServicePointManager]::SecurityProtocol -eq $tls) + ' ' + [Net.ServicePointManager]::SecurityProtocol); " +
+				"Write-Output 'session survived'"
+			state := "left: Continue Continue 0 False True " + protocol + "\nsession survived\n"
 
-		bin := filepath.Join(t.TempDir(), "bin")
-		failed, code := runPowerShellCommand(t, shell, command, map[string]string{
-			"ZENSU_VERSION":        "1.0;touch pwned",
-			"ZENSU_RELEASE_URL":    release.server.URL,
-			"ZENSU_INSTALL_DIR":    bin,
-			"ZENSU_NO_MODIFY_PATH": "1",
-		})
-		if code != 0 || !strings.HasSuffix(failed, "caught: invalid version v1.0;touch pwned\n"+state) || strings.Contains(failed, "error: invalid version") {
-			t.Fatalf("exit %d, output:\n%s", code, failed)
-		}
+			bin := filepath.Join(t.TempDir(), "bin")
+			failed, code := runPowerShellCommand(t, shell, command, map[string]string{
+				"ZENSU_VERSION":        "1.0;touch pwned",
+				"ZENSU_RELEASE_URL":    release.server.URL,
+				"ZENSU_INSTALL_DIR":    bin,
+				"ZENSU_NO_MODIFY_PATH": "1",
+			})
+			if code != 0 || !strings.HasSuffix(failed, "caught: invalid version v1.0;touch pwned\ndownloaded with: []\n"+state) || strings.Contains(failed, "error: invalid version") {
+				t.Fatalf("caller %s: exit %d, output:\n%s", protocol, code, failed)
+			}
 
-		installed, code := runPowerShellCommand(t, shell, command, map[string]string{
-			"ZENSU_VERSION":           installTag,
-			"ZENSU_RELEASE_URL":       release.server.URL,
-			"ZENSU_REQUIRE_SIGNATURE": "1",
-			"ZENSU_INSTALL_DIR":       bin,
-			"ZENSU_NO_MODIFY_PATH":    "1",
-			"PATH":                    pathWithOpenSSL(t),
-		})
-		if code != 0 || !strings.Contains(installed, "Verified the release signature.\n") || !strings.HasSuffix(installed, state) || strings.Contains(installed, "caught:") {
-			t.Fatalf("exit %d, output:\n%s", code, installed)
+			installed, code := runPowerShellCommand(t, shell, command, map[string]string{
+				"ZENSU_VERSION":           installTag,
+				"ZENSU_RELEASE_URL":       release.server.URL,
+				"ZENSU_REQUIRE_SIGNATURE": "1",
+				"ZENSU_INSTALL_DIR":       bin,
+				"ZENSU_NO_MODIFY_PATH":    "1",
+				"PATH":                    pathWithOpenSSL(t),
+			})
+			if code != 0 || !strings.Contains(installed, "Verified the release signature.\n") || !strings.HasSuffix(installed, "downloaded with: ["+during+"]\n"+state) || strings.Contains(installed, "caught:") {
+				t.Fatalf("caller %s: exit %d, output:\n%s", protocol, code, installed)
+			}
+			if data, err := os.ReadFile(filepath.Join(bin, "zensu.exe")); err != nil || string(data) != string(fakeBinary) {
+				t.Fatalf("caller %s: installed %q, %v", protocol, data, err)
+			}
 		}
-		if data, err := os.ReadFile(filepath.Join(bin, "zensu.exe")); err != nil || string(data) != string(fakeBinary) {
-			t.Fatalf("installed %q, %v", data, err)
+	})
+}
+
+func TestInstallPS1_LeavesSystemDefaultTlsAloneAndAddsTls12ToOtherSettings(t *testing.T) {
+	path := filepath.Join(repoRoot(t), "install.ps1")
+	command := "$ast = [System.Management.Automation.Language.Parser]::ParseFile(" + psQuote(path) + ", [ref]$null, [ref]$null); " +
+		"$definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-DownloadProtocol' }, $true); " +
+		"if (-not $definition) { throw 'install.ps1 has no Get-DownloadProtocol function' }; " +
+		". ([scriptblock]::Create($definition.Extent.Text)); " +
+		"foreach ($value in 0, 240, 768, 3072, 12288) { Write-Output ([int](Get-DownloadProtocol ([Net.SecurityProtocolType]$value))) }"
+	eachPowerShell(t, func(t *testing.T, shell string) {
+		if out, code := runPowerShellCommand(t, shell, command, nil); code != 0 || out != "0\n3312\n3840\n3072\n15360\n" {
+			t.Fatalf("exit %d, output:\n%s", code, out)
 		}
 	})
 }

@@ -67,6 +67,42 @@ func requireOpenSSL3(t *testing.T) string {
 	return ""
 }
 
+func fakeVerifier(t *testing.T, unix, windows string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if runtime.GOOS == "windows" {
+		path := filepath.Join(dir, "openssl.cmd")
+		if err := os.WriteFile(path, []byte(windows), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	path := filepath.Join(dir, "openssl")
+	if err := os.WriteFile(path, []byte(unix), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func fakeLibreSSL(t *testing.T) string {
+	t.Helper()
+	return fakeVerifier(t, "#!/bin/sh\necho 'LibreSSL 3.3.6'\n", "@echo off\r\necho LibreSSL 3.3.6\r\n")
+}
+
+func unusableVerifiers(t *testing.T) map[string]string {
+	t.Helper()
+	return map[string]string{
+		"libressl": fakeLibreSSL(t),
+		"openssl3 no ed25519": fakeVerifier(t,
+			"#!/bin/sh\ncase \"$1\" in\nversion) echo 'OpenSSL 3.0.13 30 Jan 2024' ;;\nbase64) cat >/dev/null; printf x ;;\n*) exit 1 ;;\nesac\n",
+			"@echo off\r\nif \"%~1\"==\"version\" (\r\n  echo OpenSSL 3.0.13 30 Jan 2024\r\n  exit /b 0\r\n)\r\nexit /b 1\r\n"),
+		"accepts every signature": fakeVerifier(t,
+			"#!/bin/sh\ncase \"$1\" in\nversion) echo 'OpenSSL 3.0.13 30 Jan 2024' ;;\nbase64) cat >/dev/null; printf x ;;\nesac\nexit 0\n",
+			"@echo off\r\nif \"%~1\"==\"version\" echo OpenSSL 3.0.13 30 Jan 2024\r\nexit /b 0\r\n"),
+		"missing path": filepath.Join(t.TempDir(), "absent", "openssl"),
+	}
+}
+
 type signingKey struct {
 	public  string
 	private ed25519.PrivateKey

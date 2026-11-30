@@ -58,11 +58,16 @@ detect_arch() {
 	esac
 }
 
+latest_requested() {
+	[ "${ZENSU_VERSION:-latest}" = "latest" ]
+}
+
 resolve_version() {
-	version="${ZENSU_VERSION:-latest}"
-	if [ "$version" = "latest" ]; then
+	if latest_requested; then
 		[ -z "${ZENSU_RELEASE_URL:-}" ] || err "ZENSU_RELEASE_URL needs ZENSU_VERSION, because a mirror cannot resolve the latest release"
 		version="$(latest_version)"
+	else
+		version="$ZENSU_VERSION"
 	fi
 	[ -n "$version" ] || err "could not resolve a release version"
 	case "$version" in
@@ -94,7 +99,7 @@ fetch_quiet() {
 verify_signature() {
 	dir="$1"; url="$2"
 	if ! fetch_quiet "$url" "${dir}/checksums.txt.sig" 2>/dev/null; then
-		if [ "${ZENSU_VERSION:-latest}" = "latest" ]; then
+		if latest_requested; then
 			err "could not download the signature ${url##*/} of the latest release ${version}; the latest zensu release is always signed, so nothing is installed without it"
 		fi
 		if signed_release; then

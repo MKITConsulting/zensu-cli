@@ -445,7 +445,7 @@ jobs:
         with:
           fetch-depth: 0
       - run: npm ci && npm test
-      - uses: MKITConsulting/zensu-cli/actions/coverage@<commit-sha> # v0.23.0
+      - uses: MKITConsulting/zensu-cli/actions/coverage@<commit-sha> # v0.24.0
         with:
           api-key: ${{ secrets.ZENSU_API_KEY }}
           api-url: ${{ vars.ZENSU_API_URL }}
@@ -484,8 +484,8 @@ Inputs:
 - `release-url`: mirror of the release downloads (`<url>/<tag>/<asset>`) for runners
   without access to GitHub; defaults to the GitHub releases.
 
-The action runs on Linux, macOS and Windows runners; Windows runners need a release of the
-action after v0.23.0. On Linux and macOS it needs bash,
+The action runs on Linux, macOS and Windows runners; Windows runners need the action at
+v0.24.0 or later. On Linux and macOS it needs bash,
 git, curl or wget, tar, `sha256sum` or `shasum` and OpenSSL 3. On Windows it runs
 `install.ps1` from Git Bash with PowerShell 7 (`pwsh`, else Windows PowerShell 5.1), needs
 git and OpenSSL 3 (on the `PATH`, or the one Git for Windows bundles) and leaves the

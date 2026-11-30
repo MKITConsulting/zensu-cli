@@ -30,7 +30,7 @@ jobs:
         run: go test -race ./...
       - name: Test install.sh against the published release
         env:
-          ZENSU_TEST_PUBLISHED_RELEASE: v0.23.0
+          ZENSU_TEST_PUBLISHED_RELEASE: v0.24.0
         run: go test ./internal/ciaction/ -run TestPublishedRelease_InstallScript -count=1 -v
 
   windows:
@@ -45,7 +45,7 @@ jobs:
       - name: Test install.ps1 and the Windows branch of the coverage action
         shell: bash
         env:
-          ZENSU_TEST_PUBLISHED_RELEASE: v0.23.0
+          ZENSU_TEST_PUBLISHED_RELEASE: v0.24.0
         run: go test ./internal/ciaction/ ./internal/update/ -run 'TestInstallPS1|TestPublishedRelease_InstallPS1|TestCoverageAction_InstallsWithInstallPS1OnWindowsRunners|TestWindowsInstallScript' -count=1 -v
 
   coverage-action:

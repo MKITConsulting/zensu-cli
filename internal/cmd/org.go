@@ -35,6 +35,7 @@ func newOrgUsersCmd(f *Factory) *cobra.Command {
 		Use:          "users",
 		Short:        "Search the organization's users (members)",
 		Long:         "Search the organization's users (members) by name or email — read-only. Returns each user's id, email, name, and role. Use this to resolve a person's name or email to their user id, then pass that id as --assignee to features create or features update to assign the feature to them. Omit --query to list all members.",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path := "/api/members"

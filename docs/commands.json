@@ -966,7 +966,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -1004,7 +1004,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -1034,7 +1034,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -1064,7 +1064,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -1743,7 +1743,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -1797,7 +1797,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -1940,7 +1940,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -2156,7 +2156,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -2851,7 +2851,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -3025,7 +3025,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -3227,7 +3227,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -3561,7 +3561,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -3807,7 +3807,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -3869,7 +3869,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -4201,7 +4201,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -4239,7 +4239,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -4513,7 +4513,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -4954,7 +4954,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -5265,7 +5265,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -5435,7 +5435,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -5473,7 +5473,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -5685,7 +5685,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -5930,7 +5930,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -6092,7 +6092,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -7219,7 +7219,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -7313,7 +7313,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -7359,7 +7359,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -7534,7 +7534,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -7777,7 +7777,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -8209,7 +8209,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -8419,7 +8419,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -8935,7 +8935,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -9116,7 +9116,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -9162,7 +9162,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "add-allowed-key": {
@@ -9328,7 +9328,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -9513,7 +9513,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {
@@ -9575,7 +9575,7 @@
       "deprecated": false,
       "args": {
         "min": 0,
-        "max": null
+        "max": 0
       },
       "flags": {
         "api-url": {

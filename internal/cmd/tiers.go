@@ -47,6 +47,7 @@ func newTiersCreateCmd(f *Factory) *cobra.Command {
 		Use:          "create",
 		Short:        "Create a pricing tier for a product",
 		Long:         "Create a pricing tier for a product (e.g. Free, Pro, Enterprise). Required before using set-feature.",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product == "" {
@@ -109,6 +110,7 @@ func newTiersListCmd(f *Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "list",
 		Short:        "List all pricing tiers for a product",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product == "" {
@@ -150,6 +152,7 @@ func newTiersMatrixCmd(f *Factory) *cobra.Command {
 		Use:          "matrix",
 		Short:        "Get the complete tier matrix for a product",
 		Long:         "Get the complete tier matrix for a product showing which features are available in which tiers, including gating types and limits.",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product == "" {

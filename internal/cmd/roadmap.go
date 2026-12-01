@@ -50,6 +50,7 @@ func newRoadmapListCmd(f *Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "list",
 		Short:        "List all roadmaps for a product",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product == "" {
@@ -105,6 +106,7 @@ func newRoadmapCreateCmd(f *Factory) *cobra.Command {
 		Use:          "create",
 		Short:        "Create a roadmap for a product",
 		Long:         "Create a roadmap for a product: a named timeline (e.g. 'MVP Launch'). ONE roadmap spans many quarters — do not create one per quarter. After creating, add features with `roadmap add-feature` (each with --start-period/--end-period so it spans quarters) and key dates with `roadmap milestone-create`. The --period is the anchor/start quarter.",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product == "" || title == "" {

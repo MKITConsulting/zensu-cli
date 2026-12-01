@@ -194,6 +194,7 @@ func newJourneysListCmd(f *Factory) *cobra.Command {
 		Use:          "list",
 		Short:        "List all user journeys for a product",
 		Long:         "List all user journeys for a product. Returns journey metadata including type, priority, status and persona.",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product == "" {
@@ -255,6 +256,7 @@ func newJourneysCreateCmd(f *Factory) *cobra.Command {
 		Use:          "create",
 		Short:        "Create a user journey for a product",
 		Long:         "Create a user journey for a product. Journeys represent critical user paths through features and are used for release gate validation.",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product == "" {
@@ -602,6 +604,7 @@ func newJourneysSuggestCmd(f *Factory) *cobra.Command {
 		Use:          "suggest",
 		Short:        "Get aggregated product context to help suggest user journeys",
 		Long:         "Get aggregated product context to help suggest user journeys. Returns product info, tiers, features, components, existing journeys, and source files linked to features (including ghost scan discoveries). ghostScanCount indicates whether a codebase scan has been performed.",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product == "" {

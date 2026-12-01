@@ -76,6 +76,7 @@ func newFeaturesListCmd(f *Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "list",
 		Short:        "List features in a product",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product == "" {
@@ -166,6 +167,7 @@ func newFeaturesCreateCmd(f *Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "create",
 		Short:        "Create a feature",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product == "" || component == "" || title == "" {

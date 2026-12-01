@@ -39,6 +39,7 @@ func newMetaScaffoldAgentCmd(_ *Factory) *cobra.Command {
 			"adapter files are generated locally by the Zensu MCP server (scaffold_agent tool)",
 			"Use the Zensu MCP server, or for Claude Code the zensu-claude-code plugin (recommended).",
 		),
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return mcpOnlyError(
@@ -62,6 +63,7 @@ func newMetaSuggestWorkflowCmd(_ *Factory) *cobra.Command {
 			"the recommendation is composed inside the Zensu MCP server (suggest_workflow tool) from several read endpoints (features, journeys, ghost scans, security posture, visions)",
 			"Use the Zensu MCP server instead.",
 		),
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			if product == "" {

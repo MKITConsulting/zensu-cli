@@ -45,6 +45,7 @@ func newGhostScanCmd(f *Factory) *cobra.Command {
 			"a component the product lacks is created, named from its --components entry when there is one. " +
 			"The server may return warnings, for example when a candidate's slug matches an existing feature of the product: " +
 			ghostWarningsHelp,
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product == "" {

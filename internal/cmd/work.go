@@ -269,6 +269,7 @@ func newWorkCreateCmd(f *Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "create",
 		Short:        "Create a one-item plan with one draft work order for a feature or revision",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product == "" || repository == "" || (feature == "") == (revision == "") {
@@ -353,6 +354,7 @@ func newWorkListCmd(f *Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "list",
 		Short:        "List work orders",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := requireWorkUUIDs(workUUIDFlag{"product", product}, workUUIDFlag{"plan", plan}); err != nil {
@@ -651,6 +653,7 @@ func newWorkClaimCmd(f *Factory) *cobra.Command {
 			"when the connection times out, the claim is retried once with the same --session-id, which hands back the same claim. " +
 			"The response carries the order-scoped session token; it is printed only with --json, for the session's environment (ZENSU_SESSION_TOKEN). " +
 			"An agent key claims only in products whose automation policy allows it: " + allowAgentKeyHint + ".",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := requireWorkSessionID(sessionID); err != nil {
@@ -1308,6 +1311,7 @@ func newWorkQuestionsCmd(f *Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "questions",
 		Short:        "List the questions of a work plan",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if plan == "" {
@@ -1390,6 +1394,7 @@ func newWorkPolicyGetCmd(f *Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "get",
 		Short:        "Show the effective automation policy of a product",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := requireWorkProduct(product); err != nil {
@@ -1499,6 +1504,7 @@ func newWorkPolicySetCmd(f *Factory) *cobra.Command {
 			"Only an admin or owner may change the allowed agent keys; for a member the server refuses the change. " +
 			"The server drops stored keys that are no longer active and refuses newly named keys that are not active agent keys. " +
 			"--clear-max-order-cost removes the cost cap of one order. Needs the browser login of `zensu auth login`.",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := requireWorkProduct(product); err != nil {
@@ -1655,6 +1661,7 @@ func newWorkReposListCmd(f *Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "list",
 		Short:        "List registered repositories and their risk paths",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := requireWorkProduct(product); err != nil {
@@ -1697,6 +1704,7 @@ func newWorkReposAddCmd(f *Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "add",
 		Short:        "Register a repository for a product",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product == "" || repository == "" {

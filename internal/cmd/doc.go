@@ -29,6 +29,7 @@ func newDocClaudeMdCmd(f *Factory) *cobra.Command {
 		Use:          "claude-md",
 		Short:        "Generate a CLAUDE.md template for a product",
 		Long:         "Generate a CLAUDE.md template for a product. Templates: full (active feature dev), minimal (library/infra repos), ci-only (CI/CD integration only).",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product == "" {
@@ -62,6 +63,7 @@ func newDocClaudeMdContextCmd(f *Factory) *cobra.Command {
 		Use:          "claude-md-context",
 		Short:        "Get aggregated context used to generate a product's CLAUDE.md",
 		Long:         "Get the aggregated context the server uses to generate a product's CLAUDE.md: product, components, features, tiers, and related metadata.",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product == "" {

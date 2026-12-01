@@ -1019,6 +1019,7 @@ func newPlanListCmd(f *Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "list",
 		Short:        "List the work plans of a product",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := requireWorkProduct(product); err != nil {

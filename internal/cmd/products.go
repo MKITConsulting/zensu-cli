@@ -42,6 +42,7 @@ func newProductsListCmd(f *Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "list",
 		Short:        "List products",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			raw, err := f.listAll(cmd.Context(), "/api/products", nil, "products")
@@ -107,6 +108,7 @@ func newProductsCreateCmd(f *Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "create",
 		Short:        "Create a product",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if name == "" {
@@ -162,6 +164,7 @@ func newProductsVisionCreateCmd(f *Factory) *cobra.Command {
 			"can be bootstrapped into components and features. Include the architecture type " +
 			"(e.g. microservices, monolith, CLI, mobile app, API-only, library/SDK) and target " +
 			"audience in the vision content to enable better decomposition during bootstrap.",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if title == "" {

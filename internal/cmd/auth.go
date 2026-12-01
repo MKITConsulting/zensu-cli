@@ -35,6 +35,7 @@ func newAuthStatusCmd(f *Factory) *cobra.Command {
 		Use:          "status",
 		Short:        "View authentication status",
 		Long:         "View authentication status. Inside a work order session (ZENSU_SESSION_TOKEN) the command reports the session token and the host it talks to instead of the stored login, and never prints the token.",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load()
@@ -97,6 +98,7 @@ func newAuthTokenCmd(f *Factory) *cobra.Command {
 		Use:          "token",
 		Short:        "Print the auth token for use in scripts",
 		Long:         "Print the stored auth token for use in scripts. Inside a work order session (ZENSU_SESSION_TOKEN) the command refuses, so a session never reads a credential.",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			if os.Getenv(sessionTokenEnv) != "" {
@@ -123,6 +125,7 @@ func newAuthLogoutCmd(f *Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:          "logout",
 		Short:        "Log out and remove stored credentials",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load()

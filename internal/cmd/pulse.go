@@ -200,6 +200,7 @@ func newPulseStartCmd(f *Factory) *cobra.Command {
 		Short: "Start a new development session",
 		Long: "Start a new development session. Call at the beginning of a coding session with the current git HEAD SHA. Sessions are idempotent — calling with the same head_sha returns the existing session.\n\n" +
 			"With --work-order the session of a work order is linked to that order. It authenticates with ZENSU_SESSION_TOKEN, is idempotent per attempt, belongs to the Pulse journal of the agent key's creator and honors that person's tracking opt-out; --head-sha is optional there.",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, body, err := pulseStartRequest(workOrder, headSha, branch, project, product, clientName, clientVersion)

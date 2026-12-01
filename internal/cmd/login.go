@@ -24,6 +24,7 @@ func newAuthLoginCmd(f *Factory) *cobra.Command {
 		Use:          "login",
 		Short:        "Log in to a Zensu host",
 		Long:         "Log in via the browser (OAuth2 + PKCE) or, with --with-token, an API key.",
+		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load()

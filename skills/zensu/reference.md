@@ -189,6 +189,9 @@ zensu subfeatures promote [feature-id] <subfeature-id>   # promote to top-level 
 `parent_gate`, `parent_security_score`, `parent_coverage_actual_percent`,
 `parent_security_classification`, `added_in_version`, `removed_in_version` and
 `total_count`. They carry no `status`, and `stage` is the parent feature's stage.
+A sub-feature has no status of its own: it follows its parent. Without `--json`,
+`subfeatures list` prints that stage as the `PARENT STATUS` column, in the status
+names `features` uses, and `planned` while the parent has no stage yet.
 
 ### link
 

@@ -15,9 +15,10 @@ func TestSubfeaturesList_Table(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"data": []map[string]any{
-				{"id": "s1", "slug": "login-form", "number": 7, "title": "Login Form", "priority": "high", "stage": "in_development", "total_count": 1},
+				{"id": "s1", "slug": "login-form", "number": 7, "title": "Login Form", "priority": "high", "stage": "in_development", "total_count": 2},
+				{"id": "s2", "slug": "reset-mail", "number": 8, "title": "Reset Mail", "priority": "low", "stage": "", "total_count": 2},
 			},
-			"total": 1,
+			"total": 2,
 		})
 	}))
 	defer srv.Close()
@@ -27,10 +28,38 @@ func TestSubfeaturesList_Table(t *testing.T) {
 	if err := runCmd(t, cmd, "list", "--feature", "feat1"); err != nil {
 		t.Fatalf("subfeatures list error: %v", err)
 	}
-	got := out.String()
-	for _, want := range []string{"ZEN", "TITLE", "PRIORITY", "login-form", "Login Form", "high"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("table missing %q in:\n%s", want, got)
+	lines := strings.Split(strings.TrimRight(out.String(), "\n"), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("got %d lines, want a header and two rows:\n%s", len(lines), out.String())
+	}
+	if got := strings.Join(strings.Fields(lines[0]), " "); got != "ZEN TITLE PRIORITY PARENT STATUS" {
+		t.Errorf("header = %q, want ZEN, TITLE, PRIORITY and PARENT STATUS", lines[0])
+	}
+	if got := strings.Join(strings.Fields(lines[1]), " "); got != "login-form Login Form high in-progress" {
+		t.Errorf("first row = %q, want the parent's stage in_development shown as in-progress", lines[1])
+	}
+	if got := strings.Join(strings.Fields(lines[2]), " "); got != "reset-mail Reset Mail low planned" {
+		t.Errorf("second row = %q, want planned when the parent has no stage, as the server reports it", lines[2])
+	}
+}
+
+func TestStatusForStage(t *testing.T) {
+	cases := map[string]string{
+		"planned":        "planned",
+		"in_development": "in-progress",
+		"in_review":      "testing",
+		"shipped":        "released",
+		"superseded":     "superseded",
+		"":               "planned",
+	}
+	for stage, want := range cases {
+		if got := statusForStage(stage); got != want {
+			t.Errorf("statusForStage(%q) = %q, want %q", stage, got, want)
+		}
+	}
+	for status, stage := range featureStatusStages {
+		if got := statusForStage(stage); got != status {
+			t.Errorf("statusForStage(%q) = %q, want the inverse of featureStatusStages %q", stage, got, status)
 		}
 	}
 }

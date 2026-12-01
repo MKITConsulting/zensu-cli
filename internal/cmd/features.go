@@ -20,6 +20,18 @@ var featureStatusStages = map[string]string{
 	"released":    "shipped",
 }
 
+func statusForStage(stage string) string {
+	if stage == "" {
+		return "planned"
+	}
+	for status, s := range featureStatusStages {
+		if s == stage {
+			return status
+		}
+	}
+	return stage
+}
+
 func slugify(s string) string {
 	const maxSlug = 200
 	var b strings.Builder

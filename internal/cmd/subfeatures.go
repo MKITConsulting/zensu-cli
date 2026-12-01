@@ -14,6 +14,7 @@ type subfeatureItem struct {
 	Slug     string  `json:"slug"`
 	Title    string  `json:"title"`
 	Priority *string `json:"priority"`
+	Stage    string  `json:"stage"`
 }
 
 func subfeatureFeatureID(flagValue string, args []string) (string, []string) {
@@ -46,7 +47,7 @@ func newSubfeaturesListCmd(f *Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "list [feature-id]",
 		Short:        "List all direct sub-features of a feature",
-		Long:         "List all direct sub-features of a feature. Returns an empty array if no sub-features exist.",
+		Long:         "List all direct sub-features of a feature. Returns an empty array if no sub-features exist. A sub-feature has no status of its own, so the table shows its parent's status.",
 		Args:         cobra.MaximumNArgs(1),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -72,9 +73,9 @@ func newSubfeaturesListCmd(f *Factory) *cobra.Command {
 				return err
 			}
 			tw := tabwriter.NewWriter(f.Out, 0, 2, 2, ' ', 0)
-			fmt.Fprintln(tw, "ZEN\tTITLE\tPRIORITY")
+			fmt.Fprintln(tw, "ZEN\tTITLE\tPRIORITY\tPARENT STATUS")
 			for _, sf := range env.Data {
-				fmt.Fprintf(tw, "%s\t%s\t%s\n", sf.Slug, sf.Title, strValue(sf.Priority))
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", sf.Slug, sf.Title, strValue(sf.Priority), statusForStage(sf.Stage))
 			}
 			return tw.Flush()
 		},

@@ -488,7 +488,7 @@ jobs:
         with:
           fetch-depth: 0
       - run: npm ci && npm test
-      - uses: MKITConsulting/zensu-cli/actions/coverage@<commit-sha> # v0.24.0
+      - uses: MKITConsulting/zensu-cli/actions/coverage@<commit-sha> # v0.25.0
         with:
           api-key: ${{ secrets.ZENSU_API_KEY }}
           api-url: ${{ vars.ZENSU_API_URL }}

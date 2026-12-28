@@ -10,6 +10,7 @@
         "ai-work",
         "auth",
         "ci",
+        "codex",
         "completion",
         "design",
         "doc",
@@ -1426,6 +1427,100 @@
         "url": {
           "shorthand": "",
           "takesValue": true,
+          "required": false,
+          "persistent": false,
+          "hidden": false,
+          "deprecated": false
+        }
+      }
+    },
+    "zensu codex": {
+      "use": "codex",
+      "aliases": [],
+      "subcommands": [
+        "trust"
+      ],
+      "runnable": false,
+      "hidden": false,
+      "deprecated": false,
+      "args": {
+        "min": 0,
+        "max": 0
+      },
+      "flags": {
+        "api-url": {
+          "shorthand": "",
+          "takesValue": true,
+          "required": false,
+          "persistent": true,
+          "hidden": false,
+          "deprecated": false
+        },
+        "help": {
+          "shorthand": "h",
+          "takesValue": false,
+          "required": false,
+          "persistent": false,
+          "hidden": false,
+          "deprecated": false
+        }
+      }
+    },
+    "zensu codex trust": {
+      "use": "trust",
+      "aliases": [],
+      "subcommands": [],
+      "runnable": true,
+      "hidden": false,
+      "deprecated": false,
+      "args": {
+        "min": 0,
+        "max": 0
+      },
+      "flags": {
+        "api-url": {
+          "shorthand": "",
+          "takesValue": true,
+          "required": false,
+          "persistent": true,
+          "hidden": false,
+          "deprecated": false
+        },
+        "diff": {
+          "shorthand": "",
+          "takesValue": false,
+          "required": false,
+          "persistent": false,
+          "hidden": false,
+          "deprecated": false
+        },
+        "from": {
+          "shorthand": "",
+          "takesValue": true,
+          "required": false,
+          "persistent": false,
+          "hidden": false,
+          "deprecated": false
+        },
+        "help": {
+          "shorthand": "h",
+          "takesValue": false,
+          "required": false,
+          "persistent": false,
+          "hidden": false,
+          "deprecated": false
+        },
+        "json": {
+          "shorthand": "",
+          "takesValue": false,
+          "required": false,
+          "persistent": false,
+          "hidden": false,
+          "deprecated": false
+        },
+        "preview": {
+          "shorthand": "",
+          "takesValue": false,
           "required": false,
           "persistent": false,
           "hidden": false,

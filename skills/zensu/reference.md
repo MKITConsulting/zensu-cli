@@ -132,6 +132,7 @@ encoded, so GitHub Actions shows them as annotations.
 | `org` | Organization users |
 | `doc` | Documentation context and CLAUDE.md templates |
 | `meta` | Informational stubs only — these verbs live in the Zensu MCP server / agent plugins, not the REST API |
+| `codex` | Review plugin changes and Zensu hook approvals |
 | `update` | Update the CLI itself, the way it was installed |
 | `completion` | Shell completion (bash/zsh/fish/powershell) |
 
@@ -741,6 +742,27 @@ zensu doc gen-context <feature-id> --doc-type <type>   # rich context for doc au
 
 `claude-md` variants: `full` (active feature development), `minimal`
 (library/infra repos), `ci-only` (CI/CD integration only).
+
+### codex
+
+```sh
+zensu codex trust --json                  # read-only status and changed files
+zensu codex trust --preview --diff        # read-only patch and hook list
+zensu codex trust --from 0.13.0           # interactive review starting at an older release
+zensu codex trust                         # interactive review after a plugin update
+```
+
+Use `--json` or `--preview` for diagnostics. Only the user should enter
+`trust` in an interactive terminal. This approves all listed pending, enabled
+`zensu@zensu` hooks for the current Codex home across projects. Never enter or
+pipe the confirmation on the user's behalf. Enter alone cancels.
+
+The command needs Codex on PATH and public GitHub access. It verifies the
+installed release and compares it with the previous immutable release by
+default. If the user skipped versions, select the last reviewed version with
+`--from`. A file number displays one patch and `diff` shows all patches.
+No Zensu login or plugin installation occurs. After a successful write, a
+fresh Codex process checks the saved approvals.
 
 ### update
 

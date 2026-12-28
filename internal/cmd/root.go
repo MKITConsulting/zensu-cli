@@ -106,6 +106,7 @@ func NewRootCmd() *cobra.Command {
 		NewMetaCmd(f),
 		NewOrgCmd(f),
 		NewUpdateCmd(f),
+		NewCodexCmd(f),
 	)
 	root.InitDefaultCompletionCmd()
 	augmentCompletionHelp(root)

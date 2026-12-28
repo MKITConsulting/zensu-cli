@@ -191,6 +191,48 @@ Before goreleaser runs, the release workflow fails when the action's default dif
 from the tag and names the fix, so the CLI the action was tested with is the CLI it
 installs.
 
+## Review Zensu hooks in Codex
+
+After updating the `zensu@zensu` plugin in Codex, run this command in a terminal.
+
+```sh
+zensu codex trust
+```
+
+The command lists changed plugin files and the status and command of each
+Zensu hook. Enter a file number to inspect its patch or type `diff` to review
+all changes. Press Enter to cancel. Binary and very large files show their
+size and SHA-256 digest instead of a text patch.
+
+Type `trust` once to approve only the listed pending, enabled Zensu hooks.
+Hooks can run outside the sandbox. Approval applies across projects in this
+Codex home. Disabled, managed, already trusted and unrelated hooks are left
+alone. If a chat missed its startup context, start a fresh chat after approval.
+
+```sh
+zensu codex trust --json                    # read-only JSON summary
+zensu codex trust --preview                 # inspect without approval
+zensu codex trust --preview --diff         # print the full comparison
+zensu codex trust --from 0.13.0            # select the version you last reviewed
+```
+
+The default comparison uses the nearest earlier immutable release. If you
+skipped versions, use `--from X.Y.Z` for your previous version. With no earlier
+release, the command displays the whole plugin.
+
+The command requires a Codex CLI on `PATH` that supports content-bound plugin
+hook approvals, plus network access to public GitHub releases. It uses
+`CODEX_HOME` or the default `~/.codex`. No Zensu login, Git checkout, installer
+or background service is needed.
+
+The CLI verifies the [official plugin release](https://github.com/MKITConsulting/zensu-codex/releases),
+its ZIP checksum, the installed files and the registered commands. After
+confirmation it checks the installation and selection again, writes one
+version-checked batch through Codex, and verifies the saved approvals in a
+fresh Codex process. A conflicting write stops the operation. Use `--preview`
+or Codex's `/hooks` to check the result before retrying. The `--json` flag and
+redirected input or output always select preview mode.
+
 ## Authentication
 
 ```bash
@@ -264,6 +306,7 @@ and flags of each group.
 | `org` | Inspect the organization |
 | `doc` | Generate documentation context and CLAUDE.md templates |
 | `meta` | Agent integration and workflow guidance helpers |
+| `codex` | [Review and approve Zensu plugin hooks](#review-zensu-hooks-in-codex) |
 | `update` | Update `zensu` itself (see [Updates](#updates)) |
 | `completion` | Shell completion scripts (see [Shell completion](#shell-completion)) |
 
@@ -445,7 +488,7 @@ jobs:
         with:
           fetch-depth: 0
       - run: npm ci && npm test
-      - uses: MKITConsulting/zensu-cli/actions/coverage@<commit-sha> # v0.24.0
+      - uses: MKITConsulting/zensu-cli/actions/coverage@<commit-sha> # v0.25.0
         with:
           api-key: ${{ secrets.ZENSU_API_KEY }}
           api-url: ${{ vars.ZENSU_API_URL }}

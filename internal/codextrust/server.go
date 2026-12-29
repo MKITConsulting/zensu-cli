@@ -46,11 +46,7 @@ func startServer(ctx context.Context, home, cwd string, cmd *exec.Cmd) (server, 
 	}
 	s := &appServer{ctx: ctx, cmd: cmd, in: in, out: out, lines: bufio.NewScanner(out)}
 	s.lines.Buffer(nil, 16<<20)
-	params := map[string]any{
-		"clientInfo":   map[string]string{"name": "zensu-cli", "version": version.Version},
-		"capabilities": map[string]bool{"experimentalApi": true},
-	}
-	if err := s.Call("initialize", params, nil); err != nil {
+	if err := s.Call("initialize", initializeParams(), nil); err != nil {
 		s.Close()
 		return nil, err
 	}
@@ -82,27 +78,9 @@ func (s *appServer) Call(method string, params, result any) error {
 		return fmt.Errorf("could not send Codex %s request", method)
 	}
 	for s.lines.Scan() {
-		var msg struct {
-			ID     *int
-			Method string
-			Result json.RawMessage
-			Error  json.RawMessage
+		if done, err := decodeReply(s.lines.Bytes(), s.id, method, result); done || err != nil {
+			return err
 		}
-		if err := json.Unmarshal(s.lines.Bytes(), &msg); err != nil {
-			return fmt.Errorf("invalid Codex %s response", method)
-		}
-		if msg.Method != "" && msg.ID == nil {
-			continue // notification
-		}
-		// Never answer a server-initiated request or accept an out-of-order reply.
-		if msg.Method != "" || msg.ID == nil || *msg.ID != s.id || msg.Error != nil ||
-			len(msg.Result) == 0 || msg.Result[0] != '{' {
-			return fmt.Errorf("Codex %s failed. Check /hooks and your Codex version", method)
-		}
-		if result != nil && json.Unmarshal(msg.Result, result) != nil {
-			return fmt.Errorf("invalid Codex %s result", method)
-		}
-		return nil
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -115,4 +93,35 @@ func (s *appServer) Close() {
 	timer := time.AfterFunc(2*time.Second, func() { s.cmd.Process.Kill() })
 	defer timer.Stop()
 	s.cmd.Wait()
+}
+
+func initializeParams() map[string]any {
+	return map[string]any{
+		"clientInfo":   map[string]string{"name": "zensu-cli", "version": version.Version},
+		"capabilities": map[string]bool{"experimentalApi": true},
+	}
+}
+
+func decodeReply(data []byte, id int, method string, result any) (bool, error) {
+	var msg struct {
+		ID     *int
+		Method string
+		Result json.RawMessage
+		Error  json.RawMessage
+	}
+	if err := json.Unmarshal(data, &msg); err != nil {
+		return false, fmt.Errorf("invalid Codex %s response", method)
+	}
+	if msg.Method != "" && msg.ID == nil {
+		return false, nil // notification
+	}
+	// Never answer a server-initiated request or accept an out-of-order reply.
+	if msg.Method != "" || msg.ID == nil || *msg.ID != id || msg.Error != nil ||
+		len(msg.Result) == 0 || msg.Result[0] != '{' {
+		return false, fmt.Errorf("Codex %s failed. Check /hooks and your Codex version", method)
+	}
+	if result != nil && json.Unmarshal(msg.Result, result) != nil {
+		return false, fmt.Errorf("invalid Codex %s result", method)
+	}
+	return true, nil
 }

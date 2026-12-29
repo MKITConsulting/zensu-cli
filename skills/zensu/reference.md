@@ -762,7 +762,11 @@ installed release and compares it with the previous immutable release by
 default. If the user skipped versions, select the last reviewed version with
 `--from`. A file number displays one patch and `diff` shows all patches.
 No Zensu login or plugin installation occurs. After a successful write, a
-fresh Codex process checks the saved approvals.
+fresh Codex process checks the saved approvals. The interactive command then
+asks the running shared Codex server to reload them. A compatible plugin
+refreshes the session context on the next message in each registered chat.
+If the reload is unconfirmed, retry interactively or fully close and resume
+the chat. Preview commands never request a reload.
 
 ### update
 

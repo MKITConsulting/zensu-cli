@@ -1519,6 +1519,14 @@
           "hidden": false,
           "deprecated": false
         },
+        "no-open": {
+          "shorthand": "",
+          "takesValue": false,
+          "required": false,
+          "persistent": false,
+          "hidden": false,
+          "deprecated": false
+        },
         "preview": {
           "shorthand": "",
           "takesValue": false,

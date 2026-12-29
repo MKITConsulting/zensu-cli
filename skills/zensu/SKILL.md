@@ -236,10 +236,11 @@ marks a `requires` prerequisite that is not released yet. Each row carries the
 dependency `id` that `update` and `remove` take, together with one of the
 dependency's two features. When `truncated` is true the server cut the list off
 at 500 rows per direction; read the product's list instead. The server refuses
-a pair that exists already, a dependency of a feature on itself or on its own
-sub-feature, a prerequisite of another product and a `requires` dependency that
-would close a cycle; that error names the cycle, such as
-`ZEN-7 requires ZEN-9 requires ZEN-7`, and a `uses` dependency may close one.
+a pair that exists already, a dependency of a feature on itself, one between a
+feature and its own sub-feature in either direction, a prerequisite of another
+product and a `requires` dependency that would close a cycle; that error names
+the cycle, such as `ZEN-7 requires ZEN-9 requires ZEN-7`, and a `uses`
+dependency may close one.
 Columns, codes and limits: [reference.md](reference.md#dependencies).
 
 ### Implement a tracked feature (KEY-N)

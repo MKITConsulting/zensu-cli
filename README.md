@@ -493,11 +493,11 @@ The server returns at most 500 dependencies per direction of one feature. When i
 off, the command prints a `warning:` line on stderr after the table, and `--json` carries
 `"truncated": true`; `list --product` reads every dependency of the product page by page.
 
-The server refuses a dependency that exists already, one of a feature on itself or on its own
-sub-feature, a prerequisite of another product, and a `requires` dependency that would close a
-cycle of `requires` dependencies; a `uses` dependency may close one. The error line ends with
-the status and the code, such as `(status 409, code dependency_exists)`, and the cycle error
-names the cycle:
+The server refuses a dependency that exists already, one of a feature on itself, one between a
+feature and its own sub-feature in either direction, a prerequisite of another product, and a
+`requires` dependency that would close a cycle of `requires` dependencies; a `uses` dependency
+may close one. The error line ends with the status and the code, such as
+`(status 409, code dependency_exists)`, and the cycle error names the cycle:
 `error: this dependency would close a cycle of requires dependencies: ZEN-7 requires ZEN-9 requires ZEN-12 requires ZEN-7 (status 409, code dependency_cycle)`.
 The commands need Zensu backend v0.129.0 or later.
 

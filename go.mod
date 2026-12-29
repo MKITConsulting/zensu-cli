@@ -3,6 +3,7 @@ module github.com/MKITConsulting/zensu-cli
 go 1.25.5
 
 require (
+	github.com/gorilla/websocket v1.5.3
 	github.com/pmezard/go-difflib v1.0.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.9

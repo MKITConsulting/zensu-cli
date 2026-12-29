@@ -207,7 +207,19 @@ size and SHA-256 digest instead of a text patch.
 Type `trust` once to approve only the listed pending, enabled Zensu hooks.
 Hooks can run outside the sandbox. Approval applies across projects in this
 Codex home. Disabled, managed, already trusted and unrelated hooks are left
-alone. If a chat missed its startup context, start a fresh chat after approval.
+alone.
+
+After verification, the CLI asks the running shared Codex server for this
+profile to reload its configuration. This sends no new approvals and starts
+no background service. On the next message in each previously registered chat,
+a compatible Zensu plugin supplies the updated session context once. The CLI
+does not open chats, send messages or interrupt running turns.
+
+If the server is unavailable, the approvals remain saved. Run the interactive
+command again to retry the reload without granting trust again. On systems
+without a supported private Unix socket, or for chats on a separate server,
+fully close and resume the affected chat. Start a fresh chat if it never
+received its initial Zensu context. Previews never contact the running server.
 
 ```sh
 zensu codex trust --json                    # read-only JSON summary

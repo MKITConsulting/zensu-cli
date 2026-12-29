@@ -107,8 +107,19 @@ func (r reviewer) review(ctx context.Context, opt Options, in io.Reader, out io.
 	}
 	selected := before.pendingHooks()
 	approved, err := before.prompt(opt, in, out, prior, release, len(selected))
-	if err != nil || !approved {
+	if err != nil || opt.JSON || opt.Preview {
 		return err
+	}
+	if !approved {
+		// An interactive retry can refresh a daemon after an earlier disconnect.
+		if len(selected) == 0 {
+			for _, h := range before.hooks {
+				if *h.Enabled && !*h.IsManaged && h.TrustStatus == "trusted" {
+					return r.refresh(ctx, before, out)
+				}
+			}
+		}
+		return nil
 	}
 	if err := r.commit(ctx, before.inventory, release, selected); err != nil {
 		return err
@@ -119,8 +130,11 @@ func (r reviewer) review(ctx context.Context, opt Options, in io.Reader, out io.
 	if err != nil || after.verify(release) != nil || !before.confirmed(after.inventory) {
 		return errors.New("Codex accepted the update but verification failed. Inspect /hooks before retrying")
 	}
-	_, err = fmt.Fprintf(out, "Verified %d new Zensu approvals in a fresh Codex process. Start a new chat if SessionStart was missed.\n", len(selected))
-	return err
+	_, err = fmt.Fprintf(out, "Verified %d new Zensu approvals in a fresh Codex process.\n", len(selected))
+	if err != nil {
+		return err
+	}
+	return r.refresh(ctx, after, out)
 }
 
 func (inv inventory) pendingHooks() []hook {
@@ -201,7 +215,7 @@ func (inv inventory) prompt(opt Options, in io.Reader, out io.Writer, prior, rel
 	}
 	if pending == 0 || opt.Preview {
 		if pending == 0 {
-			fmt.Fprintln(w, "No pending enabled Zensu hooks. Nothing changed.")
+			fmt.Fprintln(w, "No pending enabled Zensu hooks. No approvals changed.")
 		} else {
 			fmt.Fprintln(w, "Preview only. No approvals written.")
 		}

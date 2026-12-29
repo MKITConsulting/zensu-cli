@@ -6,8 +6,8 @@ description: >
   `zensu` CLI. Covers product and feature tracking, status transitions,
   security classification and reviews, release readiness, brownfield imports
   (ghost scans), development-session tracking (pulse), linking tests, docs and
-  source files to features, roadmaps, pricing tiers, user journeys, and
-  documentation generation. Use when the user mentions Zensu, a KEY-N feature
+  source files to features, dependencies between features, roadmaps, pricing
+  tiers, user journeys, and documentation generation. Use when the user mentions Zensu, a KEY-N feature
   id (e.g. ZEN-42), feature tracking, release gates, or managing their product
   lifecycle from the terminal. Standalone — requires only the zensu CLI binary,
   no agent plugin. If the zensu-claude-code plugin is installed, prefer its
@@ -75,16 +75,19 @@ zensu auth status   # authenticated? against which host?
    accepts it. Commands that print JSON anyway, such as `features get` and
    `security score`, accept it too; there it changes only the error output
    described below. Only the `auth`, `meta` and `completion` commands and the
-   commands whose API call returns no data (`roadmap add-feature`,
-   `roadmap remove-feature`, `roadmap delete`, `roadmap milestone-delete`,
-   `journeys step-delete`, `work repositories remove`) have no `--json`; those
-   print one confirmation line. The paginated list commands (`products list`,
-   `features list`, `subfeatures list`, `journeys list`, `journeys steps`,
-   `tiers list`, `roadmap list`, `mocks list`, `wiki list`) read every page
-   and print one envelope, `{"data": [...], "total": N, "page": 1, "perPage": N}`,
-   so read their ids from `.data[]`. The other list commands print a plain JSON
-   array. A failed command exits `1`; with `--json` the last stderr line is
-   one JSON object,
+   commands whose API call returns no data (`dependencies remove`,
+   `roadmap add-feature`, `roadmap remove-feature`, `roadmap delete`,
+   `roadmap milestone-delete`, `journeys step-delete`,
+   `work repositories remove`) have no `--json`; those print one confirmation
+   line. The paginated list commands (`products list`, `features list`,
+   `subfeatures list`, `dependencies list --product`, `journeys list`,
+   `journeys steps`, `tiers list`, `roadmap list`, `mocks list`, `wiki list`)
+   read every page and print one envelope,
+   `{"data": [...], "total": N, "page": 1, "perPage": N}`, so read their ids
+   from `.data[]`. The other list commands print a plain JSON array, and
+   `dependencies list <feature>` prints one object with `depends_on`,
+   `required_by` and `truncated`. A failed command exits `1`; with `--json` the
+   last stderr line is one JSON object,
    `{"error":{"status":409,"code":"stale_attempt","message":"..."}}`, so branch
    on its `code`. `code` is absent when the API sent none, and a network, flag
    or validation error carries only `message`. `ai-work status` and
@@ -103,8 +106,8 @@ zensu auth status   # authenticated? against which host?
 7. **Enrich, don't duplicate.** When applying a ghost scan to a product that
    already has features, use `zensu ghost apply --enrich-existing`.
 8. **Confirm destructive or bulk actions with the user first** (ghost apply,
-   feature merge/split/deprecate, roadmap delete, `work cancel`,
-   `plan abandon`). Work order decisions (`work approve|requeue|cancel|answer|
+   feature merge/split/deprecate, roadmap delete, `dependencies remove`,
+   `work cancel`, `plan abandon`). Work order decisions (`work approve|requeue|cancel|answer|
    overturn|confirm-merge`, `work policy set`, `work repositories
    add|update|remove`, `plan approve|finalize|abandon|confirm-merge`,
    `plan followup accept|dismiss`) belong to the user: run one only when the
@@ -117,7 +120,7 @@ zensu auth status   # authenticated? against which host?
     Inside double quotes the shell still runs backquoted inline code and
     expands `$(…)` and `$name`; inside single quotes an apostrophe ends the
     value. The long values have a file flag next to them: `--description-file`,
-    `--findings-file`, `--conditions-file`, `--content-file`,
+    `--findings-file`, `--conditions-file`, `--content-file`, `--note-file`,
     `--candidates-file`, `--components-file` and `--result-file`, on every
     command whose `--help` lists one. Pass `-` and feed the value to stdin
     through a quoted heredoc: it leaves no file behind, so prefer it for
@@ -208,6 +211,36 @@ zensu features create --product <id> --component <id> --title "Login" \
 zensu subfeatures add <feature-id> --title "Password reset" \
   [--priority critical|high|medium|low] [--status planned]
 ```
+
+### Dependencies between features
+
+A dependency says that one feature, the dependent, depends on another feature
+of the same product, the prerequisite. Its kind is `requires` when the
+dependent does not work without the prerequisite, and `uses` when it also
+works without it. A `requires` dependency is blocking while its prerequisite
+is not released.
+
+```bash
+zensu dependencies list <feature> --json               # depends_on, required_by, truncated
+zensu dependencies add <feature> --on <feature> [--kind requires|uses] \
+  [--note-file <path>] --json                          # dependent first, --on names the prerequisite
+zensu dependencies update <feature> <dependency-id> --kind uses
+zensu dependencies remove <feature> <dependency-id>    # confirm with the user first
+zensu dependencies list --product <product-id> --json  # every dependency of the product
+```
+
+`<feature>` is a UUID or a `KEY-N` reference such as `ZEN-42`. Read a feature's
+dependencies before you change or deprecate it: `depends_on` holds its
+prerequisites, `required_by` the features that depend on it, and `blocking`
+marks a `requires` prerequisite that is not released yet. Each row carries the
+dependency `id` that `update` and `remove` take, together with one of the
+dependency's two features. When `truncated` is true the server cut the list off
+at 500 rows per direction; read the product's list instead. The server refuses
+a pair that exists already, a dependency of a feature on itself or on its own
+sub-feature, a prerequisite of another product and a `requires` dependency that
+would close a cycle; that error names the cycle, such as
+`ZEN-7 requires ZEN-9 requires ZEN-7`, and a `uses` dependency may close one.
+Columns, codes and limits: [reference.md](reference.md#dependencies).
 
 ### Implement a tracked feature (KEY-N)
 
@@ -418,7 +451,7 @@ curl -sH "Authorization: Bearer $(zensu auth token)" "$ZENSU_API_URL/api/..."
 
 The CLI provides these command groups.
 
-`auth products features subfeatures tiers roadmap
+`auth products features subfeatures dependencies tiers roadmap
 journeys security ghost pulse ai-work work plan link ci knowledge design mocks wiki org doc
 meta codex update completion`. Per-group commands, verified flag sets, and all enum vocabularies
 are in [reference.md](reference.md).

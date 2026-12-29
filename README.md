@@ -288,6 +288,7 @@ and flags of each group.
 | `products` | Products |
 | `features` | Features |
 | `subfeatures` | Sub-features of a feature |
+| `dependencies` | Dependencies between features (see [Dependencies between features](#dependencies-between-features)) |
 | `tiers` | Pricing tiers and per-feature tier availability |
 | `roadmap` | Product roadmaps |
 | `journeys` | User journeys |
@@ -440,9 +441,9 @@ accepts `--json` for raw JSON output; on commands that print JSON anyway, such a
 whose API call returns no data, such as `zensu roadmap delete`, have no `--json`.
 
 The paginated list commands (`products list`, `features list`,
-`subfeatures list`, `journeys list`, `journeys steps`, `tiers list`,
-`roadmap list`, `mocks list`, `wiki list`) read every page, 100 items per
-request, so the table and the `--json` output are not cut off after the first
+`subfeatures list`, `dependencies list --product`, `journeys list`,
+`journeys steps`, `tiers list`, `roadmap list`, `mocks list`, `wiki list`) read
+every page, 100 items per request, so the table and the `--json` output are not cut off after the first
 page. With `--json` they print one envelope for the whole list,
 `{"data": [...], "total": N, "page": 1, "perPage": N}`, with all N items in
 `data`. `features list --status` filters on the status shown in the STATUS
@@ -452,7 +453,8 @@ were read, it reads the list once more; if the second read is still short, the
 command fails instead of printing a partial list. A change made while the list
 is read can still go unnoticed, for example when one item is deleted and
 another one is added at the same time. With `--json`, the other list commands
-print the server's plain JSON array. `ghost candidates` reads every page as
+print the server's plain JSON array, and `dependencies list <feature>` prints
+one object with `depends_on`, `required_by` and `truncated`. `ghost candidates` reads every page as
 well, 100 candidates per request, and prints all candidates of the scan as one
 plain JSON array, ordered by confidence. An older server answers
 `ghost candidates` with a plain JSON array instead of the envelope. The command
@@ -462,6 +464,42 @@ An older server answers `wiki list` with a plain JSON array of at most 50
 pages instead of the envelope. The command then prints the table as before, or
 that array unchanged with `--json`, and warns on stderr when the array holds
 exactly 50 pages, because later pages may be missing.
+
+### Dependencies between features
+
+`zensu dependencies` (alias `deps`) reads and maintains the declared dependencies between the
+features of one product. A dependency says that one feature, the dependent, depends on another,
+the prerequisite. Its kind is `requires` when the dependent does not work without the
+prerequisite, and `uses` when it also works without it. A `requires` dependency is blocking
+while its prerequisite is not released.
+
+```bash
+zensu dependencies list ZEN-12                   # what ZEN-12 depends on, and what depends on it
+zensu dependencies add ZEN-12 --on ZEN-7 --kind requires --note "reads the session cookie"
+zensu dependencies update ZEN-12 <dependency-id> --kind uses
+zensu dependencies remove ZEN-12 <dependency-id>
+zensu dependencies list --product <product-id>   # every dependency of the product
+```
+
+A feature is named by its UUID or by its `KEY-N` reference. `list` prints one row per dependency:
+its direction (`depends on` or `required by`), the kind, the other feature with its status,
+whether the dependency is blocking, its source, the dependency id that `update` and `remove`
+take, and the note. `add` names the dependent first and the prerequisite with `--on`; without
+`--kind` the dependency is a `requires` one. `--note-file <path>` reads the note from a file, or
+from stdin with `-`, and `update --note ""` clears it. `update` and `remove` reach a dependency
+through either of its two features.
+
+The server returns at most 500 dependencies per direction of one feature. When it cut the list
+off, the command prints a `warning:` line on stderr after the table, and `--json` carries
+`"truncated": true`; `list --product` reads every dependency of the product page by page.
+
+The server refuses a dependency that exists already, one of a feature on itself or on its own
+sub-feature, a prerequisite of another product, and a `requires` dependency that would close a
+cycle of `requires` dependencies; a `uses` dependency may close one. The error line ends with
+the status and the code, such as `(status 409, code dependency_exists)`, and the cycle error
+names the cycle:
+`error: this dependency would close a cycle of requires dependencies: ZEN-7 requires ZEN-9 requires ZEN-12 requires ZEN-7 (status 409, code dependency_cycle)`.
+The commands need Zensu backend v0.129.0 or later.
 
 ## Use in CI
 

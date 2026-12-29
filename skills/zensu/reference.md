@@ -62,18 +62,21 @@ that print JSON anyway, such as `features get`, `products get`, `security score`
 or `work get`, accept it too: their output stays the same, and a failure adds
 the JSON error line (see [Errors](#errors)). Only the `auth`, `meta` and
 `completion` commands and the commands whose API call returns no data have no
-`--json`: `roadmap add-feature`, `roadmap remove-feature`, `roadmap delete`,
-`roadmap milestone-delete`, `journeys step-delete` and
+`--json`: `dependencies remove`, `roadmap add-feature`, `roadmap remove-feature`,
+`roadmap delete`, `roadmap milestone-delete`, `journeys step-delete` and
 `work repositories remove` print one confirmation line.
 
 The paginated list commands (`products list`, `features list`,
-`subfeatures list`, `journeys list`, `journeys steps`, `tiers list`,
-`roadmap list`, `mocks list`, `wiki list`) read every page. With `--json` they
+`subfeatures list`, `dependencies list --product`, `journeys list`,
+`journeys steps`, `tiers list`, `roadmap list`, `mocks list`, `wiki list`) read
+every page. With `--json` they
 print one envelope for the whole list, `{"data": [...], "total": N, "page": 1, "perPage": N}`.
 If fewer items arrive than the server's total, because pages overlapped or
 shifted while they were read, the list is read once more; if the second read is
 still short, the command fails instead of printing a partial result. With
-`--json`, the other list commands print the server's plain JSON array.
+`--json`, the other list commands print the server's plain JSON array, and
+`dependencies list <feature>` prints one object with `depends_on`,
+`required_by` and `truncated`.
 
 ## Errors
 
@@ -114,6 +117,7 @@ encoded, so GitHub Actions shows them as annotations.
 | `products` | Products, visions, bootstrap, repository import |
 | `features` | Features: CRUD, status, history, revision, merge/split, deprecate |
 | `subfeatures` | Sub-features of a feature |
+| `dependencies` | Dependencies between features: what a feature requires or uses, and what depends on it |
 | `tiers` | Pricing tiers and per-feature tier availability |
 | `roadmap` | Roadmaps and milestones |
 | `journeys` | User journeys, steps, health analysis |
@@ -193,6 +197,66 @@ zensu subfeatures promote [feature-id] <subfeature-id>   # promote to top-level 
 A sub-feature has no status of its own: it follows its parent. Without `--json`,
 `subfeatures list` prints that stage as the `PARENT STATUS` column, in the status
 names `features` uses, and `planned` while the parent has no stage yet.
+
+### dependencies
+
+```
+zensu dependencies list <feature> [--json]                # both directions of one feature
+zensu dependencies list --product <product-id> [--json]   # every dependency of the product, all pages
+zensu dependencies add <feature> --on <feature> [--kind requires|uses]
+    [--note text | --note-file path] [--json]             # kind defaults to requires
+zensu dependencies update <feature> <dependency-id> [--kind requires|uses]
+    [--note text | --note-file path] [--json]             # only the given flags change
+zensu dependencies remove <feature> <dependency-id>       # confirm with the user first
+```
+
+`dependencies` (alias `deps`) manages the declared dependencies between the
+features of one product. A dependency says that one feature, the dependent,
+depends on another, the prerequisite: `add` names the dependent first and the
+prerequisite with `--on`. Its kind is `requires` when the dependent does not
+work without the prerequisite, and `uses` when it also works without it. A
+`requires` dependency is blocking while its prerequisite is not released. The
+commands need Zensu backend v0.129.0 or later.
+
+`<feature>` is a feature's UUID or its `KEY-N` reference, such as `ZEN-42`,
+which the CLI resolves first. `<dependency-id>` and `--product` take UUIDs.
+
+`list <feature>` prints one row per dependency. `DIRECTION` is `depends on` for
+a prerequisite of the feature and `required by` for a feature that depends on
+it. The row then names the kind, the other feature's reference, title and
+status, `BLOCKING`, the source (`manual` or `ghost_scan`), the dependency id
+and the note. A status such as `planned (archived)` adds the lifecycle of a
+feature that is no longer active. `BLOCKING` is `yes` while a `requires`
+prerequisite is not released: in a `depends on` row the listed feature blocks
+this one, in a `required by` row this feature blocks the listed one. With
+`--json` the command prints the server's response,
+`{"depends_on": [...], "required_by": [...], "truncated": false}`; each row
+carries `id`, `kind`, `note`, `source`, `blocking` and `feature`, the feature
+at the other end. The server returns at most 500 dependencies per direction.
+When it cut the list off, one `warning: <message>` line follows the table on
+stderr, and `--json` carries `"truncated": true` instead. With `--product`,
+`list` reads every dependency of the product, page by page: one row per
+dependency with its dependent and its prerequisite, and with `--json` the
+envelope described above, whose rows carry `dependent` and `prerequisite`.
+
+`update` and `remove` take one of the dependency's two features, the dependent
+or the prerequisite, and the dependency id that `list` prints as `ID` (`id` in
+JSON); through the prerequisite a dependency of an archived feature can be
+removed too. `update` changes only the given flags. The note is plain text of
+at most 2000 characters; `--note ""` clears it, and `--note-file` cannot,
+because an empty file is refused.
+
+The server refuses with a code that ends the error line (see
+[Errors](#errors)): `dependency_exists` (409, the pair exists already, whatever
+its kind), `dependency_cycle` (409, a `requires` dependency that would close a
+cycle of `requires` dependencies), `dependency_limit_reached` (409, a feature
+has at most 500 dependencies per direction), `dependency_prerequisite_not_found`
+(404), and with 400 `dependency_self`, `dependency_parent_child` (a feature and
+its own sub-feature), `dependency_cross_product`, `dependency_kind_invalid` (a
+kind other than `requires` or `uses`) and `dependency_note_invalid` (a note
+over 2000 characters). The cycle error names the cycle, for example
+`ZEN-7 requires ZEN-9 requires ZEN-12 requires ZEN-7`; a `uses` dependency may
+close a cycle.
 
 ### link
 

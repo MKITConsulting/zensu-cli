@@ -132,6 +132,7 @@ var paginatedListCommands = []struct {
 	{"journeys list", NewJourneysCmd, []string{"list", "--product", "p1"}, "/api/products/p1/journeys", "slug-"},
 	{"journeys steps", NewJourneysCmd, []string{"steps", "j1", "--product", "p1"}, "/api/products/p1/journeys/j1/steps", "title-"},
 	{"subfeatures list", NewSubfeaturesCmd, []string{"list", "f1"}, "/api/features/f1/subfeatures", "slug-"},
+	{"dependencies list --product", NewDependenciesCmd, []string{"list", "--product", depProduct}, depProductPath, "id-"},
 	{"tiers list", NewTiersCmd, []string{"list", "--product", "p1"}, "/api/products/p1/tiers", "slug-"},
 	{"roadmap list", NewRoadmapCmd, []string{"list", "--product", "p1"}, "/api/products/p1/roadmaps", "id-"},
 	{"mocks list", NewMocksCmd, []string{"list", "f1"}, "/api/features/f1/mocks", "id-"},

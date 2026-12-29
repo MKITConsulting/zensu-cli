@@ -534,6 +534,7 @@ func TestSkillDocs_EveryHeredocClosesInItsCodeBlock(t *testing.T) {
 var groupsWithoutJSON = []string{"auth", "completion", "meta"}
 
 var commandsWithoutResponseData = []string{
+	"dependencies remove",
 	"journeys step-delete",
 	"roadmap add-feature",
 	"roadmap delete",

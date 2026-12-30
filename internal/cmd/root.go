@@ -87,6 +87,7 @@ func NewRootCmd() *cobra.Command {
 		NewProductsCmd(f),
 		NewFeaturesCmd(f),
 		NewSubfeaturesCmd(f),
+		NewDependenciesCmd(f),
 		NewRoadmapCmd(f),
 		NewTiersCmd(f),
 		NewSecurityCmd(f),

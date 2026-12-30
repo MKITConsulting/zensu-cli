@@ -21,6 +21,7 @@ var freeTextFlagNames = []string{
 	"finding",
 	"findings",
 	"label",
+	"note",
 	"reason",
 	"reject-reason",
 	"scope-details",
@@ -143,6 +144,8 @@ func TestFreeTextFlags_NameTheirTextFormat(t *testing.T) {
 		{[]string{"features", "merge"}, "reason", "reason for merging (plain text)"},
 		{[]string{"ghost", "reject"}, "reason", "rejection reason (plain text)"},
 		{[]string{"ghost", "batch"}, "reject-reason", "reason for rejecting candidates (plain text) (applies to all rejected)"},
+		{[]string{"dependencies", "add"}, "note", "why the dependency exists, at most 2000 characters (plain text)"},
+		{[]string{"dependencies", "update"}, "note", `new note, at most 2000 characters (plain text); pass "" to clear`},
 		{[]string{"ci", "pull-request"}, "body", "pull request description (Markdown); its references link features too"},
 	} {
 		cmd, _, err := root.Find(tc.path)

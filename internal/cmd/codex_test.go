@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -53,6 +55,30 @@ func TestCodexDesktopOpener(t *testing.T) {
 		if desktopOpener(false) != nil {
 			t.Fatal("headless Linux should suppress Desktop launch")
 		}
+	}
+}
+
+func TestCodexDesktopOpenerWaitsForMacOS(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS URL handler")
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("SSH_CONNECTION", "")
+	t.Setenv("SSH_CLIENT", "")
+	t.Setenv("SSH_TTY", "")
+	t.Setenv("LINK_RECORD", filepath.Join(dir, "record"))
+	launcher := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$LINK_RECORD\"\nexit 7\n"
+	if err := os.WriteFile(filepath.Join(dir, "open"), []byte(launcher), 0700); err != nil {
+		t.Fatal(err)
+	}
+	link := "codex://plugins/zensu?marketplacePath=%2Fcustom+%26+test%2Fmarketplace.json"
+	if err := desktopOpener(false)(link); err == nil {
+		t.Fatal("expected macOS launch failure to reach the manual fallback")
+	}
+	got, err := os.ReadFile(os.Getenv("LINK_RECORD"))
+	if err != nil || string(got) != link+"\n" {
+		t.Fatalf("unexpected launcher arguments %q, %v", got, err)
 	}
 }
 

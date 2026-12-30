@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"runtime"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -20,9 +23,10 @@ func NewCodexCmd(f *Factory) *cobra.Command {
 			"Inspect files by number or type diff to see the full patch. Type trust once\n" +
 			"to approve the listed pending enabled Zensu hooks across projects in this\n" +
 			"Codex home. Press Enter to cancel. Redirected input or output is preview only.\n\n" +
-			"After verification, check for loaded chats on the shared Codex server and\n" +
-			"reload it if needed. If no chats are loaded or the reload is unconfirmed,\n" +
-			"open the Zensu plugin page in Desktop so you can turn it off and back on.\n" +
+			"After verification, the CLI checks for loaded chats on the shared Codex\n" +
+			"server and reloads it if needed. It finds Zensu's marketplace.json in the\n" +
+			"active Codex profile. If no chats are loaded or the reload is unconfirmed,\n" +
+			"it tries to open the plugin page so you can turn Zensu off and back on.\n" +
 			"Use --no-open to print the link without opening Desktop.\n\n" +
 			"Requires Codex on PATH and access to public GitHub releases. No Zensu login,\n" +
 			"Git checkout or background service is required.",
@@ -48,6 +52,15 @@ func desktopOpener(noOpen bool) func(string) error {
 	}
 	if runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
 		return nil
+	}
+	if runtime.GOOS == "darwin" {
+		// Let macOS accept the URL before a short-lived terminal exits.
+		// Without -W, open returns while Desktop stays running.
+		return func(link string) error {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			return exec.CommandContext(ctx, "open", link).Run()
+		}
 	}
 	return openBrowser
 }

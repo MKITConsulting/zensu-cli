@@ -214,9 +214,13 @@ profile has any chats loaded. If so, it asks that server to reload its
 configuration without sending any approvals. The CLI never reads chat
 contents, opens chats, sends messages or starts a background service.
 
-Desktop can run a separate server. If the shared server has no loaded chats
-or the CLI cannot confirm a reload, the interactive command prints
-`codex://plugins/zensu@zensu` and tries to open the Zensu plugin page.
+Desktop can run a separate server. The interactive command asks the active
+Codex profile for the local `marketplace.json` of the installed Zensu version.
+It prints a link to the plugin page with the absolute path encoded in
+`marketplacePath`. If the shared server has no loaded chats or the CLI cannot
+confirm a reload, it also tries to open that link. If the file is missing or
+ambiguous, open **Plugins** in Desktop and select **Zensu** manually.
+
 **Turn Zensu off and back on** in Desktop under **Plugins**. Opening the page
 alone does not refresh chats. Use the same steps if a Desktop chat still has
 the old context after a successful shared server reload.
@@ -225,8 +229,8 @@ With Zensu for Codex v0.13.3 or later, previously registered chats pick up
 the new context on your next message. Start a fresh chat if a chat never
 received its initial Zensu context. Saved approvals survive a failed reload.
 Run the interactive command again to retry without granting trust again.
-SSH sessions and headless Linux terminals only print the link. Previews
-never contact the shared server or open Desktop.
+SSH sessions and headless Linux terminals only print the link when available.
+Previews never contact the shared server or open Desktop.
 
 ```sh
 zensu codex trust --json                    # read-only JSON summary

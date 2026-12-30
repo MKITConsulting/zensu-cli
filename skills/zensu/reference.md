@@ -829,8 +829,11 @@ default. If the user skipped versions, select the last reviewed version with
 No Zensu login or plugin installation occurs. After a successful write, a
 fresh Codex process checks the saved approvals. The interactive command
 requests a reload only if the shared server has loaded chats. Desktop may
-use a separate server. If no chats are loaded or the reload is unconfirmed,
-the CLI prints `codex://plugins/zensu@zensu` and tries to open the plugin page.
+use a separate server. The CLI discovers the local Zensu `marketplace.json`
+through the active Codex profile and prints a plugin link with the absolute
+path encoded in `marketplacePath`. If no chats are loaded or the reload is
+unconfirmed, it tries to open the link. If the file is missing or ambiguous,
+direct the user to **Plugins** in Desktop to select **Zensu** manually.
 It skips the launch with `--no-open`, over SSH and on headless Linux.
 Ask the user to turn Zensu off and back on under Plugins in Desktop if a
 chat still uses the old context. With plugin v0.13.3 or later, registered

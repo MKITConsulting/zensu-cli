@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +22,9 @@ type fixture struct {
 	files                    map[string][]byte
 	revision                 string
 	opens, closes, writes    int
+	marketLists              int
+	marketplaces             []map[string]any
+	marketPath               string
 	beforeCheck, beforeWrite func()
 	skipSave                 bool
 	output                   bytes.Buffer
@@ -38,6 +42,18 @@ func (s fakeServer) Call(method string, params, result any) error {
 		reply = map[string]any{"layers": []any{map[string]any{"name": map[string]string{"type": "user", "file": filepath.Join(f.home, "config.toml")}, "version": f.revision, "config": map[string]any{"plugins": map[string]any{pluginID: f.settings}, "hooks": map[string]any{"state": f.state}}}}}
 	case "hooks/list":
 		reply = map[string]any{"data": []any{map[string]any{"cwd": f.cwd, "hooks": f.hooks, "errors": []any{}}}}
+	case "plugin/list":
+		f.marketLists++
+		var query struct{ Cwds, MarketplaceKinds []string }
+		b, _ := json.Marshal(params)
+		if json.Unmarshal(b, &query) != nil || len(query.Cwds) != 1 || query.Cwds[0] != f.cwd ||
+			len(query.MarketplaceKinds) != 1 || query.MarketplaceKinds[0] != "local" {
+			return errors.New("expected local marketplaces in the current workspace")
+		}
+		if f.marketplaces == nil {
+			return errors.New("private discovery error")
+		}
+		reply = map[string]any{"marketplaces": f.marketplaces}
 	case "config/batchWrite":
 		f.writes++
 		if f.beforeWrite != nil {
@@ -89,7 +105,12 @@ func setupReview(t *testing.T) *fixture {
 	f := &fixture{
 		reviewer: reviewer{home: home, cwd: home}, state: make(map[string]map[string]any), settings: map[string]any{"enabled": true}, revision: "v1",
 	}
-	f.connect = func(context.Context, string, string) (server, error) {
+	f.marketPath = testMarketplace(t)
+	f.marketplaces = []map[string]any{marketEntry(f.marketPath)}
+	f.connect = func(_ context.Context, home, cwd string) (server, error) {
+		if home != f.home || cwd != f.cwd {
+			t.Fatal("wrong Codex profile or workspace")
+		}
 		if f.opens != f.closes {
 			t.Fatal("stale server retained")
 		}
@@ -143,6 +164,98 @@ func (f *fixture) run(input string, o Options) error {
 	return f.review(context.Background(), o, strings.NewReader(input), &f.output)
 }
 
+func testMarketplace(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "München + Test & 50% #東京", ".agents", "plugins")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "marketplace.json")
+	if err := os.WriteFile(file, []byte(`{"name":"zensu","plugins":[{"name":"zensu"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+func marketEntry(path string) map[string]any {
+	return map[string]any{"name": "zensu", "path": path, "plugins": []map[string]any{{
+		"id": "zensu@zensu", "name": "zensu", "installed": true, "enabled": true, "localVersion": "1.1.0",
+	}}}
+}
+
+func (f *fixture) wantLink() string {
+	return "codex://plugins/zensu?marketplacePath=" + url.QueryEscape(f.marketPath)
+}
+
+func TestDesktopLinkUsesLocalMarketplace(t *testing.T) {
+	f := setupReview(t)
+	other := marketEntry(testMarketplace(t))
+	other["name"] = "other"
+	f.marketplaces = append([]map[string]any{other}, f.marketplaces...)
+	var opened string
+	if err := f.run("trust\n", Options{OpenURL: func(link string) error { opened = link; return nil }}); err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(opened)
+	if err != nil || u.Scheme != "codex" || u.Host != "plugins" || u.Path != "/zensu" ||
+		u.Fragment != "" || len(u.Query()) != 1 || u.Query().Get("marketplacePath") != f.marketPath {
+		t.Fatalf("incorrect local plugin URL %q", opened)
+	}
+	if f.marketLists != 1 || !strings.Contains(f.output.String(), opened) || strings.Contains(f.output.String(), f.marketPath) {
+		t.Fatal("expected only the encoded link in the terminal")
+	}
+	// A new invocation must pick up a relocated marketplace, even on a trusted retry.
+	f.marketPath = testMarketplace(t)
+	f.marketplaces = []map[string]any{marketEntry(f.marketPath)}
+	f.output.Reset()
+	if err := f.run("", Options{}); err != nil || f.marketLists != 2 || f.writes != 1 || !strings.Contains(f.output.String(), f.wantLink()) {
+		t.Fatal("trusted retry did not discover the new location")
+	}
+}
+
+func TestMissingMarketplacePreservesApproval(t *testing.T) {
+	for _, mode := range []string{"error", "empty", "wrong-market", "wrong-id", "uninstalled", "old-version", "relative", "wrong-file", "missing", "ambiguous"} {
+		t.Run(mode, func(t *testing.T) {
+			f := setupReview(t)
+			m := f.marketplaces[0]
+			p := m["plugins"].([]map[string]any)[0]
+			switch mode {
+			case "error":
+				f.marketplaces = nil
+			case "empty":
+				f.marketplaces = []map[string]any{}
+			case "wrong-market":
+				m["name"] = "other"
+			case "wrong-id":
+				p["id"] = "zensu@other"
+			case "uninstalled":
+				p["installed"] = false
+			case "old-version":
+				p["localVersion"] = "1.0.0"
+			case "relative":
+				m["path"] = "marketplace.json"
+			case "wrong-file":
+				m["path"] = filepath.Join(f.home, "plugins/cache/zensu/zensu/1.1.0/README.md")
+			case "missing":
+				m["path"] = filepath.Join(f.home, "missing", "marketplace.json")
+			case "ambiguous":
+				f.marketplaces = append(f.marketplaces, marketEntry(testMarketplace(t)))
+			}
+			if err := f.run("trust\n", Options{OpenURL: func(string) error {
+				t.Fatal("unexpected launch")
+				return nil
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			out := f.output.String()
+			if f.writes != 1 || !strings.Contains(out, "Verified 2") || !strings.Contains(out, "Plugins") ||
+				strings.Contains(out, "codex://") || strings.Contains(out, "private discovery error") {
+				t.Fatalf("unsafe fallback: %s", out)
+			}
+		})
+	}
+}
+
 func TestScopedSingleConfirmation(t *testing.T) {
 	f := setupReview(t)
 	f.beforeCheck = func() {
@@ -152,7 +265,7 @@ func TestScopedSingleConfirmation(t *testing.T) {
 	if err := f.run("2\ndiff\ntrust\n", Options{From: "0.9.0"}); err != nil {
 		t.Fatal(err)
 	}
-	if f.writes != 1 || f.opens != 3 || f.closes != 3 {
+	if f.writes != 1 || f.opens != 4 || f.closes != 4 || f.marketLists != 1 {
 		t.Fatalf("writes %d, opened %d closed %d", f.writes, f.opens, f.closes)
 	}
 	out := f.output.String()
@@ -185,7 +298,7 @@ func TestNoUnattendedApproval(t *testing.T) {
 	f = setupReview(t)
 	f.hooks[0].TrustStatus = "trusted"
 	f.hooks[1].TrustStatus = "trusted"
-	if err := f.run("trust\n", Options{}); err != nil || f.writes != 0 || f.opens != 1 {
+	if err := f.run("trust\n", Options{}); err != nil || f.writes != 0 || f.opens != 2 || f.marketLists != 1 {
 		t.Fatal("no pending hooks must not prompt")
 	}
 }

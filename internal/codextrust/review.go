@@ -20,6 +20,8 @@ import (
 type Options struct {
 	From                string
 	Preview, Diff, JSON bool
+	// OpenURL is optional. The CLI can show the Desktop link without launching it.
+	OpenURL func(string) error
 }
 
 func isTerminal(stream any) bool {
@@ -115,7 +117,7 @@ func (r reviewer) review(ctx context.Context, opt Options, in io.Reader, out io.
 		if len(selected) == 0 {
 			for _, h := range before.hooks {
 				if *h.Enabled && !*h.IsManaged && h.TrustStatus == "trusted" {
-					return r.refresh(ctx, before, out)
+					return r.refresh(ctx, before, out, opt.OpenURL)
 				}
 			}
 		}
@@ -134,7 +136,7 @@ func (r reviewer) review(ctx context.Context, opt Options, in io.Reader, out io.
 	if err != nil {
 		return err
 	}
-	return r.refresh(ctx, after, out)
+	return r.refresh(ctx, after, out, opt.OpenURL)
 }
 
 func (inv inventory) pendingHooks() []hook {

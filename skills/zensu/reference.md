@@ -813,6 +813,7 @@ zensu doc gen-context <feature-id> --doc-type <type>   # rich context for doc au
 zensu codex trust --json                  # read-only status and changed files
 zensu codex trust --preview --diff        # read-only patch and hook list
 zensu codex trust --from 0.13.0           # interactive review starting at an older release
+zensu codex trust --no-open               # interactive review without launching Desktop
 zensu codex trust                         # interactive review after a plugin update
 ```
 
@@ -826,11 +827,15 @@ installed release and compares it with the previous immutable release by
 default. If the user skipped versions, select the last reviewed version with
 `--from`. A file number displays one patch and `diff` shows all patches.
 No Zensu login or plugin installation occurs. After a successful write, a
-fresh Codex process checks the saved approvals. The interactive command then
-asks the running shared Codex server to reload them. A compatible plugin
-refreshes the session context on the next message in each registered chat.
-If the reload is unconfirmed, retry interactively or fully close and resume
-the chat. Preview commands never request a reload.
+fresh Codex process checks the saved approvals. The interactive command
+requests a reload only if the shared server has loaded chats. Desktop may
+use a separate server. If no chats are loaded or the reload is unconfirmed,
+the CLI prints `codex://plugins/zensu@zensu` and tries to open the plugin page.
+It skips the launch with `--no-open`, over SSH and on headless Linux.
+Ask the user to turn Zensu off and back on under Plugins in Desktop if a
+chat still uses the old context. With plugin v0.13.3 or later, registered
+chats can refresh on the next message. An interactive retry does not repeat
+saved approvals. Previews never contact the shared server or open Desktop.
 
 ### update
 

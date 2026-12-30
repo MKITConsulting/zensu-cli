@@ -9,43 +9,118 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
 
+const pluginLink = "codex://plugins/" + pluginID
+
+type reloadStatus int
+
+const (
+	unconfirmed reloadStatus = iota
+	noLoadedChats
+	reloaded
+)
+
 // Only notify an existing daemon after a fresh process has independently
 // verified the approvals. Never retry the approval write on another server.
-func (r reviewer) refresh(ctx context.Context, verified snapshot, out io.Writer) error {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if r.reload(ctx, verified) {
-		_, err := fmt.Fprintln(out, "The shared Codex server reloaded its configuration. Previously registered chats on this server can refresh Zensu on your next message.")
+func (r reviewer) refresh(ctx context.Context, verified snapshot, out io.Writer, openURL func(string) error) error {
+	status := r.reload(ctx, verified)
+	if ctx.Err() != nil {
+		return nil
+	}
+	if status == reloaded {
+		_, err := fmt.Fprintln(out, "The shared Codex server reloaded its configuration. Registered chats on this server can refresh Zensu on your next message.\n"+
+			"If Desktop uses a separate server, turn Zensu off and back on in Plugins. "+pluginLink)
 		return err
 	}
-	_, err := fmt.Fprintln(out, "Could not confirm a reload on the shared Codex server. Saved approvals remain valid. Fully close and resume any chat still using the old plugin.")
-	return err
+	message := "Could not confirm a reload on the shared Codex server."
+	if status == noLoadedChats {
+		message = "The shared Codex server has no loaded chats. Skipped the reload."
+	}
+	if _, err := fmt.Fprintln(out, message+" Your Zensu approvals remain saved.\n"+
+		"To refresh open Desktop chats, turn Zensu off and back on in Plugins. Registered chats can pick up the new context on your next message.\n"+
+		pluginLink); err != nil {
+		return err
+	}
+	if openURL != nil {
+		if err := openURL(pluginLink); err != nil {
+			_, err = fmt.Fprintln(out, "Could not launch Codex Desktop. Use the link above or open Plugins and select Zensu.")
+			return err
+		}
+	}
+	return nil
 }
 
-func (r reviewer) reload(ctx context.Context, verified snapshot) bool {
+func (r reviewer) reload(ctx context.Context, verified snapshot) reloadStatus {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	s, err := openShared(ctx, r.home)
 	if err != nil {
-		return false
+		return unconfirmed
 	}
 	defer s.Close()
 	// Check the profile, hook identities and version before asking the live
 	// process to reload. The daemon never receives an edit or a trusted hash.
 	current, err := r.snapshot(s)
 	if err != nil || !reflect.DeepEqual(current, verified) {
-		return false
+		return unconfirmed
+	}
+	loaded, err := hasLoadedChat(s)
+	if err != nil {
+		return unconfirmed
+	}
+	if !loaded {
+		return noLoadedChats
 	}
 	var result struct{ Status, FilePath string }
 	params := map[string]any{"expectedVersion": current.revision, "edits": []any{}, "reloadUserConfig": true}
 	if s.Call("config/batchWrite", params, &result) != nil || result.Status != "ok" || result.FilePath != filepath.Join(r.home, "config.toml") {
-		return false
+		return unconfirmed
 	}
 	after, err := r.snapshot(s)
-	return err == nil && reflect.DeepEqual(after.inventory, verified.inventory)
+	if err != nil || !reflect.DeepEqual(after.inventory, verified.inventory) {
+		return unconfirmed
+	}
+	return reloaded
+}
+
+// Desktop can run its own stdio server. A loaded thread proves only that
+// this server is in use. Never read chat contents or report thread IDs.
+func hasLoadedChat(s server) (bool, error) {
+	params := map[string]any{"limit": 1}
+	seen := make(map[string]bool)
+	for len(seen) < 8 {
+		var page struct {
+			Data       []string
+			NextCursor *string
+		}
+		if err := s.Call("thread/loaded/list", params, &page); err != nil {
+			return false, err
+		}
+		if page.Data == nil {
+			return false, errors.New("missing loaded chat list")
+		}
+		if len(page.Data) != 0 {
+			if strings.TrimSpace(page.Data[0]) == "" {
+				return false, errors.New("invalid loaded chat ID")
+			}
+			return true, nil
+		}
+		if page.NextCursor == nil {
+			return false, nil
+		}
+		cursor := *page.NextCursor
+		if cursor == "" || seen[cursor] {
+			return false, errors.New("invalid loaded chat cursor")
+		}
+		seen[cursor] = true
+		params["cursor"] = cursor
+	}
+	return false, errors.New("too many empty loaded chat pages")
 }
 
 // Codex uses WebSocket framing over its local control socket. Resolve the

@@ -209,23 +209,31 @@ Hooks can run outside the sandbox. Approval applies across projects in this
 Codex home. Disabled, managed, already trusted and unrelated hooks are left
 alone.
 
-After verification, the CLI asks the running shared Codex server for this
-profile to reload its configuration. This sends no new approvals and starts
-no background service. On the next message in each previously registered chat,
-a compatible Zensu plugin supplies the updated session context once. The CLI
-does not open chats, send messages or interrupt running turns.
+After verification, the CLI checks whether the shared Codex server for this
+profile has any chats loaded. If so, it asks that server to reload its
+configuration without sending any approvals. The CLI never reads chat
+contents, opens chats, sends messages or starts a background service.
 
-If the server is unavailable, the approvals remain saved. Run the interactive
-command again to retry the reload without granting trust again. On systems
-without a supported private Unix socket, or for chats on a separate server,
-fully close and resume the affected chat. Start a fresh chat if it never
-received its initial Zensu context. Previews never contact the running server.
+Desktop can run a separate server. If the shared server has no loaded chats
+or the CLI cannot confirm a reload, the interactive command prints
+`codex://plugins/zensu@zensu` and tries to open the Zensu plugin page.
+**Turn Zensu off and back on** in Desktop under **Plugins**. Opening the page
+alone does not refresh chats. Use the same steps if a Desktop chat still has
+the old context after a successful shared server reload.
+
+With Zensu for Codex v0.13.3 or later, previously registered chats pick up
+the new context on your next message. Start a fresh chat if a chat never
+received its initial Zensu context. Saved approvals survive a failed reload.
+Run the interactive command again to retry without granting trust again.
+SSH sessions and headless Linux terminals only print the link. Previews
+never contact the shared server or open Desktop.
 
 ```sh
 zensu codex trust --json                    # read-only JSON summary
 zensu codex trust --preview                 # inspect without approval
 zensu codex trust --preview --diff         # print the full comparison
 zensu codex trust --from 0.13.0            # select the version you last reviewed
+zensu codex trust --no-open                # interactive review, print the link without opening Desktop
 ```
 
 The default comparison uses the nearest earlier immutable release. If you

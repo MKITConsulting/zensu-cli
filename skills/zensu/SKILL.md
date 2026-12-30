@@ -52,7 +52,9 @@ zensu auth status   # authenticated? against which host?
   installation, so suggest it and do not run it unasked.
 - **Codex plugin update** → use `zensu codex trust --json` for a read-only
   preview. The user can run `zensu codex trust` in a terminal and review the
-  changes. Never submit the confirmation on their behalf.
+  changes. Only the user should click **Trust all** under **Hooks** on the
+  **Zensu plugin page**. The general chat prompt can include unrelated hooks.
+  Use `--terminal` without Desktop. Never confirm on the user’s behalf.
 - **Not authenticated** → run `zensu auth login` (browser OAuth2 + PKCE). In
   CI / headless environments use an API key:
   `echo "$ZENSU_API_KEY" | zensu auth login --with-token -`

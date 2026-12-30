@@ -15,7 +15,7 @@ func TestCodexTrustContract(t *testing.T) {
 	if err != nil || len(rest) != 0 || leaf.CommandPath() != "zensu codex trust" {
 		t.Fatalf("locate codex trust: %v %v", rest, err)
 	}
-	for _, name := range []string{"preview", "diff", "from", "json", "no-open"} {
+	for _, name := range []string{"preview", "diff", "from", "json", "no-open", "terminal"} {
 		if leaf.Flags().Lookup(name) == nil {
 			t.Errorf("missing --%s", name)
 		}
@@ -26,10 +26,18 @@ func TestCodexTrustContract(t *testing.T) {
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{"zensu@zensu", "trust once", "preview only", "--from", "loaded chats", "--no-open"} {
+	for _, text := range []string{"zensu@zensu", "Trust all", "--terminal", "trust once", "preview only", "--from", "loaded chats", "--no-open"} {
 		if !strings.Contains(output.String(), text) {
 			t.Errorf("help missing %q", text)
 		}
+	}
+}
+
+func TestCodexTrustRejectsConflictingModes(t *testing.T) {
+	root := NewRootCmd()
+	root.SetArgs([]string{"codex", "trust", "--terminal", "--no-open"})
+	if err := root.Execute(); err == nil || !strings.Contains(err.Error(), "terminal") || !strings.Contains(err.Error(), "no-open") {
+		t.Fatalf("expected conflicting mode error, got %v", err)
 	}
 }
 

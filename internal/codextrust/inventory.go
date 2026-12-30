@@ -54,7 +54,11 @@ type hook struct {
 }
 
 func (h hook) pending() bool {
-	return *h.Enabled && !*h.IsManaged && (h.TrustStatus == "modified" || h.TrustStatus == "untrusted")
+	return *h.Enabled && !*h.IsManaged && h.needsReview()
+}
+
+func (h hook) needsReview() bool {
+	return h.TrustStatus == "modified" || h.TrustStatus == "untrusted"
 }
 
 type userSettings struct {

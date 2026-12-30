@@ -1534,6 +1534,14 @@
           "persistent": false,
           "hidden": false,
           "deprecated": false
+        },
+        "terminal": {
+          "shorthand": "",
+          "takesValue": false,
+          "required": false,
+          "persistent": false,
+          "hidden": false,
+          "deprecated": false
         }
       }
     },

@@ -18,9 +18,9 @@ import (
 )
 
 type Options struct {
-	From                string
-	Preview, Diff, JSON bool
-	// OpenURL is optional. The CLI can show the Desktop link without launching it.
+	From                          string
+	Preview, Diff, JSON, Terminal bool
+	// A nil opener in Desktop mode prints the checked link without launching it.
 	OpenURL func(string) error
 }
 
@@ -112,15 +112,21 @@ func (r reviewer) review(ctx context.Context, opt Options, in io.Reader, out io.
 	if err != nil || opt.JSON || opt.Preview {
 		return err
 	}
-	if !approved {
-		// An interactive retry can refresh a daemon after an earlier disconnect.
-		if len(selected) == 0 {
+	if len(selected) == 0 {
+		// A terminal retry can refresh a daemon after an earlier disconnect.
+		if opt.Terminal {
 			for _, h := range before.hooks {
 				if *h.Enabled && !*h.IsManaged && h.TrustStatus == "trusted" {
-					return r.refresh(ctx, before, out, opt.OpenURL)
+					return r.refresh(ctx, before, out)
 				}
 			}
 		}
+		return nil
+	}
+	if !opt.Terminal {
+		return r.desktop(ctx, before.inventory, release, out, opt.OpenURL)
+	}
+	if !approved {
 		return nil
 	}
 	if err := r.commit(ctx, before.inventory, release, selected); err != nil {
@@ -136,7 +142,7 @@ func (r reviewer) review(ctx context.Context, opt Options, in io.Reader, out io.
 	if err != nil {
 		return err
 	}
-	return r.refresh(ctx, after, out, opt.OpenURL)
+	return r.refresh(ctx, after, out)
 }
 
 func (inv inventory) pendingHooks() []hook {
@@ -224,6 +230,12 @@ func (inv inventory) prompt(opt Options, in io.Reader, out io.Writer, prior, rel
 		return false, w.Flush()
 	}
 	fmt.Fprintln(w, "\nHooks can run outside the sandbox. Approval applies across projects in this Codex home.")
+	if !opt.Terminal {
+		if !opt.Diff {
+			fmt.Fprintln(w, "For a full patch before deciding, run zensu codex trust --preview --diff.")
+		}
+		return false, w.Flush()
+	}
 	reader := bufio.NewReader(in)
 	for {
 		fmt.Fprintln(w, "Enter a file number to inspect it, diff for all changes, or press Enter to cancel.")
@@ -256,18 +268,26 @@ func (inv inventory) prompt(opt Options, in io.Reader, out io.Writer, prior, rel
 	}
 }
 
+func (r reviewer) recheck(s server, reviewed inventory, release Release) (snapshot, error) {
+	current, err := r.snapshot(s)
+	if err != nil {
+		return snapshot{}, err
+	}
+	if !reflect.DeepEqual(reviewed, current.inventory) || current.verify(release) != nil {
+		return snapshot{}, errors.New("Zensu installation, selection or permissions changed. No approvals written. Run zensu codex trust again")
+	}
+	return current, nil
+}
+
 func (r reviewer) commit(ctx context.Context, reviewed inventory, release Release, selected []hook) error {
 	s, err := r.connect(ctx, r.home, r.cwd)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
-	current, err := r.snapshot(s)
+	current, err := r.recheck(s, reviewed, release)
 	if err != nil {
 		return err
-	}
-	if !reflect.DeepEqual(reviewed, current.inventory) || current.verify(release) != nil {
-		return errors.New("Zensu installation, selection or permissions changed. No approvals written. Run zensu codex trust again")
 	}
 	// Keys and opaque hashes come only from the original, verified inventory.
 	// Do not retry a conflicting write against a newer configuration.

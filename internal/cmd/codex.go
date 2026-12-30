@@ -15,31 +15,34 @@ import (
 func NewCodexCmd(f *Factory) *cobra.Command {
 	group := &cobra.Command{Use: "codex", Short: "Review the Zensu plugin for Codex"}
 	var opts codextrust.Options
-	var noOpen bool
+	var noOpen, terminal bool
 	trust := &cobra.Command{
 		Use:   "trust",
 		Short: "Review plugin changes and approve pending zensu@zensu hooks together",
 		Long: "Compare the installed zensu@zensu plugin with official GitHub releases.\n" +
-			"Inspect files by number or type diff to see the full patch. Type trust once\n" +
-			"to approve the listed pending enabled Zensu hooks across projects in this\n" +
-			"Codex home. Press Enter to cancel. Redirected input or output is preview only.\n\n" +
-			"After verification, the CLI checks for loaded chats on the shared Codex\n" +
-			"server and reloads it if needed. It finds Zensu's marketplace.json in the\n" +
-			"active Codex profile. If no chats are loaded or the reload is unconfirmed,\n" +
-			"it tries to open the plugin page so you can turn Zensu off and back on.\n" +
-			"Use --no-open to print the link without opening Desktop.\n\n" +
+			"Review the changes and pending hooks. On the Zensu plugin page in Codex\n" +
+			"Desktop, click \"Trust all\" only under Zensu's Hooks. Desktop saves the\n" +
+			"approvals across projects in this profile and refreshes loaded chats.\n" +
+			"The CLI checks for saved approvals for up to two minutes.\n\n" +
+			"Use --diff for the patch or --no-open to print the link without waiting.\n" +
+			"Use --terminal without Desktop. Over SSH or on headless Linux this is\n" +
+			"the default. Inspect files by number or type diff, then type trust once\n" +
+			"to approve or press Enter to cancel. Redirected input or output is preview only.\n\n" +
 			"Requires Codex on PATH and access to public GitHub releases. No Zensu login,\n" +
 			"Git checkout or background service is required.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			opts.OpenURL = desktopOpener(noOpen)
+			opts.OpenURL = desktopOpener(noOpen || terminal)
+			opts.Terminal = terminal || (!noOpen && opts.OpenURL == nil)
 			return codextrust.Run(cmd.Context(), opts, cmd.InOrStdin(), f.Out)
 		},
 	}
 	trust.Flags().BoolVar(&opts.Preview, "preview", false, "show changes and hook status without prompting or writing")
 	trust.Flags().BoolVar(&opts.JSON, "json", false, "output a JSON preview without prompting or writing")
 	trust.Flags().BoolVar(&opts.Diff, "diff", false, "show the full plugin patch before the decision")
-	trust.Flags().BoolVar(&noOpen, "no-open", false, "print the Zensu plugin link without launching Desktop")
+	trust.Flags().BoolVar(&noOpen, "no-open", false, "print the Zensu plugin link without launching Desktop or waiting")
+	trust.Flags().BoolVar(&terminal, "terminal", false, "review and confirm in the terminal without opening Desktop")
+	trust.MarkFlagsMutuallyExclusive("no-open", "terminal")
 	trust.Flags().StringVar(&opts.From, "from", "", "compare with an older release X.Y.Z (default: previous immutable release)")
 	group.AddCommand(trust)
 	return group

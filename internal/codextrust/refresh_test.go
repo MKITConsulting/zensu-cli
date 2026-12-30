@@ -165,7 +165,7 @@ func startDaemonProbe(t *testing.T, f *fixture, mode string) *daemonProbe {
 func TestRefreshVerifiedChats(t *testing.T) {
 	f := setupReview(t)
 	d := startDaemonProbe(t, f, "ok")
-	opts := Options{OpenURL: func(string) error { t.Fatal("unexpected Desktop launch"); return nil }}
+	opts := Options{Terminal: true, OpenURL: func(string) error { t.Fatal("unexpected Desktop launch"); return nil }}
 	for i := int32(1); i <= 2; i++ {
 		input := "trust\n"
 		if i == 2 {
@@ -176,7 +176,7 @@ func TestRefreshVerifiedChats(t *testing.T) {
 			t.Fatal(err)
 		}
 		if f.writes != 1 || d.lists.Load() != i || d.reloads.Load() != i || !strings.Contains(f.output.String(), "server reloaded") ||
-			strings.Contains(f.output.String(), "private-thread-id") || !strings.Contains(f.output.String(), f.wantLink()) {
+			strings.Contains(f.output.String(), "private-thread-id") || strings.Contains(f.output.String(), "codex://") {
 			t.Fatalf("attempt %d, trust writes %d, reloads %d: %s", i, f.writes, d.reloads.Load(), f.output.String())
 		}
 	}
@@ -185,7 +185,7 @@ func TestRefreshVerifiedChats(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if d.connects.Load() != 2 || f.marketLists != 2 {
+	if d.connects.Load() != 2 || f.marketLists != 0 {
 		t.Fatal("a preview connected to the daemon or queried the marketplace")
 	}
 }
@@ -193,7 +193,7 @@ func TestRefreshVerifiedChats(t *testing.T) {
 func TestLoadedChatOnLaterPage(t *testing.T) {
 	f := setupReview(t)
 	d := startDaemonProbe(t, f, "more")
-	if err := f.run("trust\n", Options{}); err != nil {
+	if err := f.run("trust\n", Options{Terminal: true}); err != nil {
 		t.Fatal(err)
 	}
 	if d.lists.Load() != 2 || d.reloads.Load() != 1 || strings.Contains(f.output.String(), "private-next") {
@@ -201,48 +201,51 @@ func TestLoadedChatOnLaterPage(t *testing.T) {
 	}
 }
 
-func TestIdleDaemonOffersDesktopOnApprovalAndRetry(t *testing.T) {
+func TestIdleDaemonKeepsTerminalApproval(t *testing.T) {
 	f := setupReview(t)
 	d := startDaemonProbe(t, f, "empty")
-	var links []string
-	opts := Options{OpenURL: func(url string) error {
-		if f.opens != f.closes || f.writes != 1 {
-			t.Fatal("opened before verification")
-		}
-		links = append(links, url)
-		return os.ErrNotExist
-	}}
 	for i, input := range []string{"trust\n", ""} {
 		f.output.Reset()
-		if err := f.run(input, opts); err != nil {
+		if err := f.run(input, Options{Terminal: true}); err != nil {
 			t.Fatal(err)
 		}
-		if f.writes != 1 || d.reloads.Load() != 0 || d.lists.Load() != int32(i+1) || len(links) != i+1 || links[i] != f.wantLink() {
-			t.Fatalf("unexpected writes, reloads or links: %d %d %v", f.writes, d.reloads.Load(), links)
-		}
-		for _, want := range []string{"no loaded chats", links[i], "off and back on", "next message"} {
-			if !strings.Contains(f.output.String(), want) {
-				t.Errorf("missing %q in %s", want, f.output.String())
-			}
+		if f.writes != 1 || d.reloads.Load() != 0 || d.lists.Load() != int32(i+1) || f.marketLists != 0 ||
+			!strings.Contains(f.output.String(), "no loaded chats") || strings.Contains(f.output.String(), "codex://") {
+			t.Fatalf("unexpected writes, reloads or Desktop activity: %s", f.output.String())
 		}
 	}
-	f.output.Reset()
-	if err := f.run("", Options{}); err != nil || !strings.Contains(f.output.String(), links[0]) || strings.Contains(f.output.String(), "server reloaded") {
-		t.Fatal("manual fallback should print the link without claiming a reload")
+}
+
+func TestDesktopApprovalAndRetryLeaveSharedDaemonAlone(t *testing.T) {
+	f := setupDesktop(t)
+	d := startDaemonProbe(t, f, "ok")
+	launches := 0
+	opts := Options{OpenURL: func(string) error {
+		launches++
+		f.desktopClick(t)
+		return nil
+	}}
+	for range 2 {
+		if err := f.run("", opts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d.connects.Load() != 0 || f.marketLists != 1 || launches != 1 || f.writes != 0 {
+		t.Fatal("expected one Desktop review with no shared daemon contact or CLI writes")
 	}
 }
 
 func TestNoDaemonContactBeforeVerification(t *testing.T) {
 	f := setupReview(t)
 	d := startDaemonProbe(t, f, "ok")
-	for _, o := range []Options{{Preview: true}, {JSON: true}, {}} {
+	for _, o := range []Options{{Preview: true}, {JSON: true}, {Terminal: true}} {
 		o.OpenURL = func(string) error { t.Fatal("preview or cancellation opened Desktop"); return nil }
 		if err := f.run("\n", o); err != nil {
 			t.Fatal(err)
 		}
 	}
 	f.skipSave = true
-	if err := f.run("trust\n", Options{OpenURL: func(string) error { t.Fatal("failed verification opened Desktop"); return nil }}); err == nil {
+	if err := f.run("trust\n", Options{Terminal: true, OpenURL: func(string) error { t.Fatal("failed verification opened Desktop"); return nil }}); err == nil {
 		t.Fatal("expected a failed read-back")
 	}
 	if d.connects.Load() != 0 || f.marketLists != 0 {
@@ -258,16 +261,15 @@ func TestReloadFailureKeepsApprovals(t *testing.T) {
 			if mode != "missing" {
 				d = startDaemonProbe(t, f, mode)
 			}
-			var links []string
-			if err := f.run("trust\n", Options{OpenURL: func(link string) error {
-				links = append(links, link)
+			if err := f.run("trust\n", Options{Terminal: true, OpenURL: func(link string) error {
+				t.Fatal("terminal fallback opened Desktop")
 				return nil
 			}}); err != nil {
 				t.Fatal(err)
 			}
 			output := f.output.String()
 			if f.writes != 1 || !strings.Contains(output, "Could not confirm a reload") || strings.Contains(output, "private daemon error") ||
-				!slices.Equal(links, []string{f.wantLink()}) || !strings.Contains(output, links[0]) {
+				f.marketLists != 0 || strings.Contains(output, "codex://") {
 				t.Fatalf("writes %d, output %s", f.writes, output)
 			}
 			want := int32(0)
@@ -286,10 +288,7 @@ func TestRefreshCancelled(t *testing.T) {
 	startDaemonProbe(t, f, "ok")
 	ctx, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
 	cancel()
-	if err := f.refresh(ctx, snapshot{}, &f.output, func(string) error {
-		t.Fatal("cancelled refresh opened Desktop")
-		return nil
-	}); err != nil || strings.Contains(f.output.String(), "server reloaded") {
+	if err := f.refresh(ctx, snapshot{}, &f.output); err != nil || strings.Contains(f.output.String(), "server reloaded") {
 		t.Fatal("unexpected cancelled refresh result")
 	}
 }

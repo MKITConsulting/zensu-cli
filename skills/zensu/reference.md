@@ -813,32 +813,31 @@ zensu doc gen-context <feature-id> --doc-type <type>   # rich context for doc au
 zensu codex trust --json                  # read-only status and changed files
 zensu codex trust --preview --diff        # read-only patch and hook list
 zensu codex trust --from 0.13.0           # interactive review starting at an older release
-zensu codex trust --no-open               # interactive review without launching Desktop
-zensu codex trust                         # interactive review after a plugin update
+zensu codex trust --no-open               # print the checked plugin link without waiting
+zensu codex trust --terminal              # terminal-only review and approval
+zensu codex trust                         # review, then approve on the Zensu plugin page
 ```
 
-Use `--json` or `--preview` for diagnostics. Only the user should enter
-`trust` in an interactive terminal. This approves all listed pending, enabled
-`zensu@zensu` hooks for the current Codex home across projects. Never enter or
-pipe the confirmation on the user's behalf. Enter alone cancels.
+Use `--json` or `--preview` for diagnostics. Never submit the user's
+confirmation or click an approval button for them. The CLI checks the
+installed plugin against its public GitHub release and compares it with
+the previous immutable release. Use `--from` if the user skipped versions
+and `--diff` for the patch. Codex must be on PATH. No Zensu login is needed.
 
-The command needs Codex on PATH and public GitHub access. It verifies the
-installed release and compares it with the previous immutable release by
-default. If the user skipped versions, select the last reviewed version with
-`--from`. A file number displays one patch and `diff` shows all patches.
-No Zensu login or plugin installation occurs. After a successful write, a
-fresh Codex process checks the saved approvals. The interactive command
-requests a reload only if the shared server has loaded chats. Desktop may
-use a separate server. The CLI discovers the local Zensu `marketplace.json`
-through the active Codex profile and prints a plugin link with the absolute
-path encoded in `marketplacePath`. If no chats are loaded or the reload is
-unconfirmed, it tries to open the link. If the file is missing or ambiguous,
-direct the user to **Plugins** in Desktop to select **Zensu** manually.
-It skips the launch with `--no-open`, over SSH and on headless Linux.
-Ask the user to turn Zensu off and back on under Plugins in Desktop if a
-chat still uses the old context. With plugin v0.13.3 or later, registered
-chats can refresh on the next message. An interactive retry does not repeat
-saved approvals. Previews never contact the shared server or open Desktop.
+After review, the user can click **Trust all** under **Hooks** on the
+**Zensu plugin page** in Desktop. Check the profile, version and pending
+count first. Avoid the global approval in chat, which can include other
+plugins. Desktop writes the approvals and reloads loaded chats. Registered
+chats can pick up the new context on the next message. The CLI checks the
+saved approvals for up to two minutes. Opening the page alone grants nothing.
+If no approval is pending the CLI skips the page.
+
+Use `--terminal` without Desktop or if the plugin page cannot safely match
+the selection. SSH and headless Linux use terminal mode by default. The user
+can inspect a file by number or type `diff`, then type `trust` to approve only
+pending, enabled, unmanaged Zensu hooks across projects in this profile.
+Enter alone cancels. Terminal approval can refresh the shared server, which
+may be separate from Desktop. JSON and redirected streams are preview only.
 
 ### update
 

@@ -25,6 +25,7 @@ type fixture struct {
 	marketLists              int
 	marketplaces             []map[string]any
 	marketPath               string
+	detail                   map[string]any
 	beforeCheck, beforeWrite func()
 	skipSave                 bool
 	output                   bytes.Buffer
@@ -54,6 +55,13 @@ func (s fakeServer) Call(method string, params, result any) error {
 			return errors.New("private discovery error")
 		}
 		reply = map[string]any{"marketplaces": f.marketplaces}
+	case "plugin/read":
+		b, _ := json.Marshal(params)
+		var query struct{ MarketplacePath, PluginName string }
+		if json.Unmarshal(b, &query) != nil || query.MarketplacePath != f.marketPath || query.PluginName != "zensu" || f.detail == nil {
+			return errors.New("private plugin error")
+		}
+		reply = map[string]any{"plugin": f.detail}
 	case "config/batchWrite":
 		f.writes++
 		if f.beforeWrite != nil {
@@ -188,12 +196,12 @@ func (f *fixture) wantLink() string {
 }
 
 func TestDesktopLinkUsesLocalMarketplace(t *testing.T) {
-	f := setupReview(t)
+	f := setupDesktop(t)
 	other := marketEntry(testMarketplace(t))
 	other["name"] = "other"
 	f.marketplaces = append([]map[string]any{other}, f.marketplaces...)
 	var opened string
-	if err := f.run("trust\n", Options{OpenURL: func(link string) error { opened = link; return nil }}); err != nil {
+	if err := f.run("trust\n", Options{OpenURL: func(link string) error { opened = link; f.desktopClick(t); return nil }}); err != nil {
 		t.Fatal(err)
 	}
 	u, err := url.Parse(opened)
@@ -204,19 +212,21 @@ func TestDesktopLinkUsesLocalMarketplace(t *testing.T) {
 	if f.marketLists != 1 || !strings.Contains(f.output.String(), opened) || strings.Contains(f.output.String(), f.marketPath) {
 		t.Fatal("expected only the encoded link in the terminal")
 	}
-	// A new invocation must pick up a relocated marketplace, even on a trusted retry.
+	// A new review must pick up a relocated marketplace, including in link-only mode.
+	f.hooks[0].TrustStatus = "modified"
 	f.marketPath = testMarketplace(t)
+	f.detail["marketplacePath"] = f.marketPath
 	f.marketplaces = []map[string]any{marketEntry(f.marketPath)}
 	f.output.Reset()
-	if err := f.run("", Options{}); err != nil || f.marketLists != 2 || f.writes != 1 || !strings.Contains(f.output.String(), f.wantLink()) {
-		t.Fatal("trusted retry did not discover the new location")
+	if err := f.run("", Options{}); err != nil || f.marketLists != 2 || f.writes != 0 || !strings.Contains(f.output.String(), f.wantLink()) {
+		t.Fatal("link-only review did not discover the new location")
 	}
 }
 
-func TestMissingMarketplacePreservesApproval(t *testing.T) {
+func TestMissingMarketplacePreventsHandoff(t *testing.T) {
 	for _, mode := range []string{"error", "empty", "wrong-market", "wrong-id", "uninstalled", "old-version", "relative", "wrong-file", "missing", "ambiguous"} {
 		t.Run(mode, func(t *testing.T) {
-			f := setupReview(t)
+			f := setupDesktop(t)
 			m := f.marketplaces[0]
 			p := m["plugins"].([]map[string]any)[0]
 			switch mode {
@@ -244,11 +254,11 @@ func TestMissingMarketplacePreservesApproval(t *testing.T) {
 			if err := f.run("trust\n", Options{OpenURL: func(string) error {
 				t.Fatal("unexpected launch")
 				return nil
-			}}); err != nil {
-				t.Fatal(err)
+			}}); err == nil || !strings.Contains(err.Error(), "marketplace") || strings.Contains(err.Error(), "private") {
+				t.Fatalf("unexpected error: %v", err)
 			}
 			out := f.output.String()
-			if f.writes != 1 || !strings.Contains(out, "Verified 2") || !strings.Contains(out, "Plugins") ||
+			if f.writes != 0 || strings.Contains(out, "Verified 2") ||
 				strings.Contains(out, "codex://") || strings.Contains(out, "private discovery error") {
 				t.Fatalf("unsafe fallback: %s", out)
 			}
@@ -262,10 +272,10 @@ func TestScopedSingleConfirmation(t *testing.T) {
 		f.revision = "v2"
 		f.state[f.hooks[5].Key] = map[string]any{"enabled": false}
 	}
-	if err := f.run("2\ndiff\ntrust\n", Options{From: "0.9.0"}); err != nil {
+	if err := f.run("2\ndiff\ntrust\n", Options{Terminal: true, From: "0.9.0"}); err != nil {
 		t.Fatal(err)
 	}
-	if f.writes != 1 || f.opens != 4 || f.closes != 4 || f.marketLists != 1 {
+	if f.writes != 1 || f.opens != 3 || f.closes != 3 || f.marketLists != 0 {
 		t.Fatalf("writes %d, opened %d closed %d", f.writes, f.opens, f.closes)
 	}
 	out := f.output.String()
@@ -284,7 +294,7 @@ func TestScopedSingleConfirmation(t *testing.T) {
 func TestNoUnattendedApproval(t *testing.T) {
 	for _, answer := range []string{"", "trust", "\n", "yes\n", "trust all\n", "TRUST\n", "0\n", "diff\n\n"} {
 		f := setupReview(t)
-		if err := f.run(answer, Options{}); err != nil || f.writes != 0 {
+		if err := f.run(answer, Options{Terminal: true}); err != nil || f.writes != 0 {
 			t.Errorf("input %q writes %d error %v", answer, f.writes, err)
 		}
 	}
@@ -298,7 +308,7 @@ func TestNoUnattendedApproval(t *testing.T) {
 	f = setupReview(t)
 	f.hooks[0].TrustStatus = "trusted"
 	f.hooks[1].TrustStatus = "trusted"
-	if err := f.run("trust\n", Options{}); err != nil || f.writes != 0 || f.opens != 2 || f.marketLists != 1 {
+	if err := f.run("trust\n", Options{}); err != nil || f.writes != 0 || f.opens != 1 || f.marketLists != 0 {
 		t.Fatal("no pending hooks must not prompt")
 	}
 }
@@ -336,7 +346,7 @@ func TestFailClosedBeforeWriting(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := setupReview(t)
 			f.beforeCheck = func() { change(f) }
-			if err := f.run("trust\n", Options{}); err == nil || f.writes != 0 {
+			if err := f.run("trust\n", Options{Terminal: true}); err == nil || f.writes != 0 {
 				t.Fatalf("writes %d error %v", f.writes, err)
 			}
 		})
@@ -351,7 +361,7 @@ func TestWriteFailureDoesNotRetry(t *testing.T) {
 		} else {
 			f.skipSave = true
 		}
-		if err := f.run("trust\n", Options{}); err == nil || f.writes != 1 || strings.Contains(f.output.String(), "Verified 2") {
+		if err := f.run("trust\n", Options{Terminal: true}); err == nil || f.writes != 1 || strings.Contains(f.output.String(), "Verified 2") {
 			t.Fatalf("writes %d error %v", f.writes, err)
 		}
 	}
@@ -419,7 +429,7 @@ func TestFreshReadMustConfirmSavedHashes(t *testing.T) {
 		}
 		return connect(ctx, home, cwd)
 	}
-	if err := f.run("trust\n", Options{}); err == nil || f.writes != 1 || !strings.Contains(err.Error(), "verification failed") {
+	if err := f.run("trust\n", Options{Terminal: true}); err == nil || f.writes != 1 || !strings.Contains(err.Error(), "verification failed") {
 		t.Fatalf("unexpected result %v", err)
 	}
 }

@@ -25,7 +25,7 @@ const (
 
 // Only notify an existing daemon after a fresh process has independently
 // verified the approvals. Never retry the approval write on another server.
-func (r reviewer) refresh(ctx context.Context, verified snapshot, out io.Writer, openURL func(string) error) error {
+func (r reviewer) refresh(ctx context.Context, verified snapshot, out io.Writer) error {
 	status := r.reload(ctx, verified)
 	if ctx.Err() != nil {
 		return nil
@@ -33,33 +33,12 @@ func (r reviewer) refresh(ctx context.Context, verified snapshot, out io.Writer,
 	message := "Could not confirm a reload on the shared Codex server."
 	switch status {
 	case reloaded:
-		message = "The shared Codex server reloaded its configuration."
+		message = "The shared Codex server reloaded its configuration. Registered chats on this server can refresh on your next message."
 	case noLoadedChats:
 		message = "The shared Codex server has no loaded chats. Skipped the reload."
 	}
-	guidance := "Your Zensu approvals remain saved. To refresh open Desktop chats, turn Zensu off and back on in Plugins."
-	if status == reloaded {
-		guidance = "If Desktop uses a separate server, turn Zensu off and back on in Plugins."
-	}
-	if _, err := fmt.Fprintln(out, message+"\n"+guidance+"\nRegistered chats can pick up the new context on your next message."); err != nil {
-		return err
-	}
-	link := r.desktopLink(ctx, verified.version)
-	if ctx.Err() != nil {
-		return nil
-	}
-	if link == "" {
-		_, err := fmt.Fprintln(out, "Could not identify the local Zensu marketplace. Open Plugins in Desktop and select Zensu.")
-		return err
-	}
-	if _, err := fmt.Fprintln(out, link); err != nil || status == reloaded || openURL == nil {
-		return err
-	}
-	if err := openURL(link); err != nil {
-		_, err := fmt.Fprintln(out, "Could not launch Codex Desktop. Use the link above or open Plugins and select Zensu.")
-		return err
-	}
-	return nil
+	_, err := fmt.Fprintln(out, message+"\nYour Zensu approvals remain saved. Desktop may use a separate server.")
+	return err
 }
 
 func (r reviewer) reload(ctx context.Context, verified snapshot) reloadStatus {

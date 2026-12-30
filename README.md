@@ -199,63 +199,59 @@ After updating the `zensu@zensu` plugin in Codex, run this command in a terminal
 zensu codex trust
 ```
 
-The command lists changed plugin files and the status and command of each
-Zensu hook. Enter a file number to inspect its patch or type `diff` to review
-all changes. Press Enter to cancel. Binary and very large files show their
-size and SHA-256 digest instead of a text patch.
+The CLI verifies the [official release](https://github.com/MKITConsulting/zensu-codex/releases),
+its ZIP checksum, the installed files and the registered commands. It compares
+the installed version with the previous immutable release and lists changed
+files and the status of each Zensu hook. Use `--from` if you skipped versions.
+With no earlier release it shows the whole plugin. Use `--diff` to see the
+patch. For binary and very large files it shows sizes and SHA-256 digests.
 
-Type `trust` once to approve only the listed pending, enabled Zensu hooks.
+### Approve in Codex Desktop
+
+With pending hooks, the CLI checks the active profile's local
+`marketplace.json` and the hook keys on the installed `zensu@zensu` page.
+It prints the link and opens that page in Desktop.
+
+1. Review the changes in the terminal. Check the plugin, version, profile and
+   pending count in Desktop. If they differ, close the page and review again.
+2. Click **Trust all** under **Hooks** on the **Zensu plugin page**. This
+   button applies to Zensu only. The general chat prompt can include hooks
+   from other plugins. To decline, leave the button untouched.
+
 Hooks can run outside the sandbox. Approval applies across projects in this
-Codex home. Disabled, managed, already trusted and unrelated hooks are left
-alone.
+Codex profile. Desktop saves the approvals and reloads its configuration for
+loaded chats. Previously registered chats can pick up the new Zensu context
+on the next message. Merely opening the page does not refresh chats.
 
-After verification, the CLI checks whether the shared Codex server for this
-profile has any chats loaded. If so, it asks that server to reload its
-configuration without sending any approvals. The CLI never reads chat
-contents, opens chats, sends messages or starts a background service.
-
-Desktop can run a separate server. The interactive command asks the active
-Codex profile for the local `marketplace.json` of the installed Zensu version.
-It prints a link to the plugin page with the absolute path encoded in
-`marketplacePath`. If the shared server has no loaded chats or the CLI cannot
-confirm a reload, it also tries to open that link. If the file is missing or
-ambiguous, open **Plugins** in Desktop and select **Zensu** manually.
-
-**Turn Zensu off and back on** in Desktop under **Plugins**. Opening the page
-alone does not refresh chats. Use the same steps if a Desktop chat still has
-the old context after a successful shared server reload.
-
-With Zensu for Codex v0.13.3 or later, previously registered chats pick up
-the new context on your next message. Start a fresh chat if a chat never
-received its initial Zensu context. Saved approvals survive a failed reload.
-Run the interactive command again to retry without granting trust again.
-SSH sessions and headless Linux terminals only print the link when available.
-Previews never contact the shared server or open Desktop.
+The CLI never writes approvals in Desktop mode. It watches for a local
+configuration change for up to two minutes, then checks the saved hashes
+and installed release in a fresh Codex process. Ctrl+C stops the check.
+If you close Desktop or the check times out, use `--preview` to see the
+current status. If no enabled hooks need approval, the CLI skips the page.
 
 ```sh
-zensu codex trust --json                    # read-only JSON summary
-zensu codex trust --preview                 # inspect without approval
-zensu codex trust --preview --diff         # print the full comparison
-zensu codex trust --from 0.13.0            # select the version you last reviewed
-zensu codex trust --no-open                # interactive review, print the link without opening Desktop
+zensu codex trust --json                  # read-only JSON summary
+zensu codex trust --preview --diff        # full review without opening Desktop
+zensu codex trust --from 0.13.3           # compare with the last version you reviewed
+zensu codex trust --no-open               # print the checked link without launching or waiting
+zensu codex trust --terminal              # review and confirm in the terminal
 ```
 
-The default comparison uses the nearest earlier immutable release. If you
-skipped versions, use `--from X.Y.Z` for your previous version. With no earlier
-release, the command displays the whole plugin.
+### Approve in the terminal
 
-The command requires a Codex CLI on `PATH` that supports content-bound plugin
-hook approvals, plus network access to public GitHub releases. It uses
-`CODEX_HOME` or the default `~/.codex`. No Zensu login, Git checkout, installer
-or background service is needed.
+Use `--terminal` if Desktop is unavailable. SSH and headless Linux sessions
+default to this mode. If Desktop could also trust a disabled or managed hook,
+the CLI stops before opening the page and offers this narrower mode.
+Enter a file number for one patch or `diff` for all changes. Press Enter to
+cancel. Type `trust` once to approve only pending, enabled, unmanaged Zensu
+hooks. The CLI rechecks the selection and release, makes a version-checked
+write and verifies the saved approvals. It asks the shared server to reload
+only if it has loaded chats. Desktop may use a separate server.
 
-The CLI verifies the [official plugin release](https://github.com/MKITConsulting/zensu-codex/releases),
-its ZIP checksum, the installed files and the registered commands. After
-confirmation it checks the installation and selection again, writes one
-version-checked batch through Codex, and verifies the saved approvals in a
-fresh Codex process. A conflicting write stops the operation. Use `--preview`
-or Codex's `/hooks` to check the result before retrying. The `--json` flag and
-redirected input or output always select preview mode.
+All modes require Codex on `PATH` and public GitHub access. The CLI uses
+`CODEX_HOME` or the default `~/.codex`. No Zensu login, Git checkout or
+background service is needed. JSON, previews and redirected input or output
+never grant trust, open Desktop or contact the shared server.
 
 ## Authentication
 

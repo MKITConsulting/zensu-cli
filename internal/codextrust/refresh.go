@@ -15,8 +15,6 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-const pluginLink = "codex://plugins/" + pluginID
-
 type reloadStatus int
 
 const (
@@ -32,25 +30,34 @@ func (r reviewer) refresh(ctx context.Context, verified snapshot, out io.Writer,
 	if ctx.Err() != nil {
 		return nil
 	}
-	if status == reloaded {
-		_, err := fmt.Fprintln(out, "The shared Codex server reloaded its configuration. Registered chats on this server can refresh Zensu on your next message.\n"+
-			"If Desktop uses a separate server, turn Zensu off and back on in Plugins. "+pluginLink)
-		return err
-	}
 	message := "Could not confirm a reload on the shared Codex server."
-	if status == noLoadedChats {
+	switch status {
+	case reloaded:
+		message = "The shared Codex server reloaded its configuration."
+	case noLoadedChats:
 		message = "The shared Codex server has no loaded chats. Skipped the reload."
 	}
-	if _, err := fmt.Fprintln(out, message+" Your Zensu approvals remain saved.\n"+
-		"To refresh open Desktop chats, turn Zensu off and back on in Plugins. Registered chats can pick up the new context on your next message.\n"+
-		pluginLink); err != nil {
+	guidance := "Your Zensu approvals remain saved. To refresh open Desktop chats, turn Zensu off and back on in Plugins."
+	if status == reloaded {
+		guidance = "If Desktop uses a separate server, turn Zensu off and back on in Plugins."
+	}
+	if _, err := fmt.Fprintln(out, message+"\n"+guidance+"\nRegistered chats can pick up the new context on your next message."); err != nil {
 		return err
 	}
-	if openURL != nil {
-		if err := openURL(pluginLink); err != nil {
-			_, err = fmt.Fprintln(out, "Could not launch Codex Desktop. Use the link above or open Plugins and select Zensu.")
-			return err
-		}
+	link := r.desktopLink(ctx, verified.version)
+	if ctx.Err() != nil {
+		return nil
+	}
+	if link == "" {
+		_, err := fmt.Fprintln(out, "Could not identify the local Zensu marketplace. Open Plugins in Desktop and select Zensu.")
+		return err
+	}
+	if _, err := fmt.Fprintln(out, link); err != nil || status == reloaded || openURL == nil {
+		return err
+	}
+	if err := openURL(link); err != nil {
+		_, err := fmt.Fprintln(out, "Could not launch Codex Desktop. Use the link above or open Plugins and select Zensu.")
+		return err
 	}
 	return nil
 }

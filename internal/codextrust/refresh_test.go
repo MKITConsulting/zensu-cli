@@ -176,7 +176,7 @@ func TestRefreshVerifiedChats(t *testing.T) {
 			t.Fatal(err)
 		}
 		if f.writes != 1 || d.lists.Load() != i || d.reloads.Load() != i || !strings.Contains(f.output.String(), "server reloaded") ||
-			strings.Contains(f.output.String(), "private-thread-id") {
+			strings.Contains(f.output.String(), "private-thread-id") || !strings.Contains(f.output.String(), f.wantLink()) {
 			t.Fatalf("attempt %d, trust writes %d, reloads %d: %s", i, f.writes, d.reloads.Load(), f.output.String())
 		}
 	}
@@ -185,8 +185,8 @@ func TestRefreshVerifiedChats(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if d.connects.Load() != 2 {
-		t.Fatal("a preview connected to the daemon")
+	if d.connects.Load() != 2 || f.marketLists != 2 {
+		t.Fatal("a preview connected to the daemon or queried the marketplace")
 	}
 }
 
@@ -217,7 +217,7 @@ func TestIdleDaemonOffersDesktopOnApprovalAndRetry(t *testing.T) {
 		if err := f.run(input, opts); err != nil {
 			t.Fatal(err)
 		}
-		if f.writes != 1 || d.reloads.Load() != 0 || d.lists.Load() != int32(i+1) || len(links) != i+1 || links[i] != "codex://plugins/zensu@zensu" {
+		if f.writes != 1 || d.reloads.Load() != 0 || d.lists.Load() != int32(i+1) || len(links) != i+1 || links[i] != f.wantLink() {
 			t.Fatalf("unexpected writes, reloads or links: %d %d %v", f.writes, d.reloads.Load(), links)
 		}
 		for _, want := range []string{"no loaded chats", links[i], "off and back on", "next message"} {
@@ -245,8 +245,8 @@ func TestNoDaemonContactBeforeVerification(t *testing.T) {
 	if err := f.run("trust\n", Options{OpenURL: func(string) error { t.Fatal("failed verification opened Desktop"); return nil }}); err == nil {
 		t.Fatal("expected a failed read-back")
 	}
-	if d.connects.Load() != 0 {
-		t.Fatal("unverified approvals reached the daemon")
+	if d.connects.Load() != 0 || f.marketLists != 0 {
+		t.Fatal("unverified approvals reached the daemon or triggered marketplace discovery")
 	}
 }
 
@@ -266,8 +266,8 @@ func TestReloadFailureKeepsApprovals(t *testing.T) {
 				t.Fatal(err)
 			}
 			output := f.output.String()
-			if f.writes != 1 || !strings.Contains(output, "Could not confirm a reload") || strings.Contains(output, "private") ||
-				!slices.Equal(links, []string{"codex://plugins/zensu@zensu"}) || !strings.Contains(output, links[0]) {
+			if f.writes != 1 || !strings.Contains(output, "Could not confirm a reload") || strings.Contains(output, "private daemon error") ||
+				!slices.Equal(links, []string{f.wantLink()}) || !strings.Contains(output, links[0]) {
 				t.Fatalf("writes %d, output %s", f.writes, output)
 			}
 			want := int32(0)

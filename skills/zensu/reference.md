@@ -361,7 +361,8 @@ stores the candidates and drops the dependencies. Its response has no
 `dependenciesTotal`, and one `warning: <message>` line on stderr says so, with
 `--json` too. It refuses a scan of dependencies alone; that scan, `dependencies`
 and the dependency ids of `batch` fail there with the code `unsupported` (see
-[Errors](#errors)).
+[Errors](#errors)). `dependencies add` works from v0.129.0 on, one dependency at
+a time.
 
 `dependencies` reads every page and prints one row per detected dependency,
 highest confidence first: both slugs, the kind, the review status (`pending`,
@@ -374,7 +375,8 @@ apply adds the dependency (`created`) or finds that the product has it already
 (`existing`).
 
 `batch` takes at most 200 candidate ids and at most 1000 dependency ids, and
-`--reject-reason` goes to everything it rejects. It reviews candidates and
+`--reject-reason` goes to everything it rejects. `[]` names nothing; a flag with
+an empty value is refused before any request. It reviews candidates and
 dependencies in two requests that share no transaction, the candidates first.
 When the second one fails, the command exits `1` and the error says what is
 saved, so a retry needs only the dependency ids:
@@ -383,12 +385,16 @@ saved, so a retry needs only the dependency ids:
 error: the candidate review is saved (2 approved, 1 rejected), but the dependency review failed: <message> (status 503, code resource_busy)
 ```
 
-With `--json`, a call with one kind of ids prints the server's
-`{"approved": N, "rejected": N}`. A call with both prints
-`{"candidates": {...}, "dependencies": {...}}`, each with that answer inside;
-`dependencies` is `null` when that review failed. The counts cover what the
-server changed: it skips an id of another scan and a dependency that is applied
-already, without an error.
+When no answer arrived, for example after a timeout, the error has no status and
+says that the review may be saved or not; repeating it is harmless.
+
+With `--json`, a call without the two dependency flags prints the server's
+`{"approved": N, "rejected": N}`. With one of them it always prints
+`{"candidates": {...}, "dependencies": {...}}`, each with that answer inside. A
+kind is `null` when no id of it was given or, with exit `1`, when its review
+failed. The counts cover what the server changed: it skips an id of another scan
+and a dependency that is applied already without an error, so compare them with
+the ids you sent.
 
 `apply` adds the approved dependencies after the features, with the source
 `ghost_scan` and the evidence as their note. A pair the product has already stays
@@ -401,14 +407,19 @@ Its `code` is `dependency_unresolved` (a slug leads to no applied candidate of
 the scan and to no active feature, for example because the candidate was
 rejected), `dependency_cycle`, `dependency_limit_reached`, `dependency_self` or
 `dependency_parent_child`, with the meanings listed under
-[dependencies](#dependencies).
+[dependencies](#dependencies). No second apply tries a skipped dependency again,
+because the scan is completed: once the cause is gone, add it with
+`dependencies add` or report it in a new scan.
 
-An apply takes everything that is approved, which can be dependencies alone, and
-completes the scan, even when candidates or dependencies are still undecided. On
-a partly applied scan with nothing approved left it only completes the scan, and
-the summary line says so; on a scan that was never applied, nothing approved ends
-in a `400`. A completed scan takes no more reviews; only an admin's rollback in
-the Zensu web app opens it again.
+An apply takes everything that is approved and completes the scan, even when
+candidates or dependencies are still undecided, so finish the review first. From
+v0.136.0 on it can consist of dependencies alone, and on a partly applied scan
+with nothing approved left it only completes the scan, which the summary line
+says; on a scan that was never applied, nothing approved ends in a `400`. A
+completed scan accepts no further `batch` and no further `apply`: report what it
+left out in a new scan. An admin can reopen it with a rollback in the Zensu web
+app, but a rollback permanently deletes the features and dependencies the apply
+created and resets every review, so it is no way to catch up on a decision.
 
 ### ai-work
 

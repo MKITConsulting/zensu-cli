@@ -338,11 +338,18 @@ as `src/checkout.go:12 calls payments.Charge`.
   user's own `zensu auth login`; an API key gets `403 interactive_user_required`.
 - **A batch of candidates and dependencies is two requests.** When the second one
   fails, the error says which review is saved: repeat only the dependency ids.
+  With a dependency flag `--json` prints `candidates` and `dependencies`, each
+  with its `approved` and `rejected` counts or `null`; fewer than you sent means
+  that the server skipped ids.
 - **Finish the review before you apply.** An apply takes everything approved,
   which can be dependencies alone, and completes the scan even when candidates or
   dependencies are still undecided. Then report `dependenciesCreated`,
   `dependenciesExisting` and `dependenciesSkipped`; each skipped dependency is a
-  warning with its `code`, `dependentSlug` and `prerequisiteSlug`.
+  warning with its `code`, `dependentSlug` and `prerequisiteSlug`. No second apply
+  tries it again: add it with `dependencies add` once the cause is gone.
+- **Never propose a rollback to catch up on a review.** In the web app it reopens
+  a completed scan, but it permanently deletes the features and dependencies the
+  apply created. Report what was left out in a new scan.
 
 JSON shapes, codes and limits: [reference.md](reference.md#dependencies-of-a-scan).
 

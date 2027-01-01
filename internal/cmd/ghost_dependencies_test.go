@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -27,7 +28,7 @@ const (
 	ghostCandidatesJSON = `[{"slug":"checkout","title":"Checkout"},{"slug":"search","title":"Search"}]`
 	ghostEdgesJSON      = `[{"dependentSlug":"checkout","prerequisiteSlug":"payments","kind":"requires","confidenceScore":0.9,"evidence":"src/checkout.go:12"},{"dependentSlug":"search","prerequisiteSlug":"payments"}]`
 
-	ghostDroppedWarning = "warning: this server does not know dependencies, so it stored none of the 2 sent; they need Zensu backend v0.136.0 or later\n"
+	ghostDroppedWarning = "warning: this server does not know the dependencies of a ghost scan, so it stored none of the 2 sent; they need Zensu backend v0.136.0 or later\n"
 	ghostNoRoute        = "404 page not found\n"
 	ghostUnknownEdges   = "this server does not know the dependencies of a ghost scan; they need Zensu backend v0.136.0 or later"
 )
@@ -140,6 +141,26 @@ func TestGhostScan_SendsDependenciesNextToCandidatesOrAlone(t *testing.T) {
 			got.want(t, tc.wantStdout, "")
 			if body := api.only(t, http.MethodPost, ghostScansRoute).Raw; !sameJSON(t, body, tc.wantBody) {
 				t.Errorf("request body:\n%s\nwant:\n%s", body, tc.wantBody)
+			}
+		})
+	}
+}
+
+func TestGhostScan_RefusesAGivenButEmptyListBeforeAnyRequest(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"empty candidates next to dependencies", []string{"--candidates", "", "--dependencies", ghostEdgesJSON}, "--candidates"},
+		{"empty dependencies next to candidates", []string{"--candidates", ghostCandidatesJSON, "--dependencies", ""}, "--dependencies"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, api := newFakeAPI(t, nil)
+			runGhost(t, srv, append([]string{"scan", "--product", depProduct}, tc.args...)...).
+				want(t, "", "error: "+tc.want+" must be a JSON array: unexpected end of JSON input\n")
+			if len(api.calls()) != 0 {
+				t.Errorf("sent %v, want no request", api.summary())
 			}
 		})
 	}
@@ -409,7 +430,7 @@ func TestGhostBatch_SendsEachKindOfIDToItsOwnRoute(t *testing.T) {
 			wantBodies: map[string]string{ghostEdgeBatch: dependencyBody},
 			wantCalls:  []string{"POST " + ghostEdgeBatch},
 			wantText:   "Dependency review complete: 3 approved, 2 rejected\n",
-			wantJSON:   dependencyAnswer,
+			wantJSON:   `{"candidates":null,"dependencies":` + dependencyAnswer + `}`,
 		},
 		{
 			name:       "both, the candidates first",
@@ -420,12 +441,20 @@ func TestGhostBatch_SendsEachKindOfIDToItsOwnRoute(t *testing.T) {
 			wantJSON:   `{"candidates":` + candidateAnswer + `,"dependencies":` + dependencyAnswer + `}`,
 		},
 		{
-			name:       "an empty list names nothing",
+			name:       "empty candidate lists name nothing",
 			flags:      append([]string{"--approve-ids", "[]", "--reject-ids", "[]"}, dependencyFlags...),
 			wantBodies: map[string]string{ghostEdgeBatch: dependencyBody},
 			wantCalls:  []string{"POST " + ghostEdgeBatch},
 			wantText:   "Dependency review complete: 3 approved, 2 rejected\n",
-			wantJSON:   dependencyAnswer,
+			wantJSON:   `{"candidates":null,"dependencies":` + dependencyAnswer + `}`,
+		},
+		{
+			name:       "an empty dependency list names nothing, and the JSON shape follows the flags",
+			flags:      append([]string{"--reject-dependency-ids", "[]"}, candidateFlags...),
+			wantBodies: map[string]string{ghostCandidateBatch: candidateBody},
+			wantCalls:  []string{"POST " + ghostCandidateBatch},
+			wantText:   "Batch review complete: 1 approved, 1 rejected\n",
+			wantJSON:   `{"candidates":` + candidateAnswer + `,"dependencies":null}`,
 		},
 	} {
 		for _, asJSON := range []bool{false, true} {
@@ -537,7 +566,7 @@ func TestGhostBatch_SaysWhatIsSavedWhenTheSecondReviewFails(t *testing.T) {
 
 func TestGhostBatch_SendsNoDependencyReviewAfterAFailedCandidateReview(t *testing.T) {
 	const refusal = "scan status is 'completed', expected 'review'"
-	const message = "the candidate review failed, so the dependency review was not sent: " + refusal
+	const message = "the candidate review failed, and the dependency review was not sent: " + refusal
 	srv, api := newFakeAPI(t, map[string]func(recordedRequest) fakeReply{
 		"POST " + ghostCandidateBatch: reply(http.StatusConflict, map[string]any{"code": "conflict", "message": refusal}),
 	})
@@ -546,6 +575,68 @@ func TestGhostBatch_SendsNoDependencyReviewAfterAFailedCandidateReview(t *testin
 		want(t, "", "error: "+message+" (status 409, code conflict)\n"+`{"error":{"status":409,"code":"conflict","message":"`+message+`"}}`+"\n")
 	if want := []string{"POST " + ghostCandidateBatch}; !slices.Equal(api.summary(), want) {
 		t.Errorf("requests %v, want %v", api.summary(), want)
+	}
+}
+
+func TestGhostBatch_ClaimsNothingAboutAReviewWithoutAnAnswer(t *testing.T) {
+	const candidateAnswer = `{"approved":2,"rejected":1}`
+	for _, tc := range []struct {
+		name       string
+		lost       string
+		wantText   string
+		wantJSON   string
+		wantPrefix string
+	}{
+		{
+			name:       "the second request",
+			lost:       ghostEdgeBatch,
+			wantText:   "Batch review complete: 2 approved, 1 rejected\n",
+			wantJSON:   `{"candidates":` + candidateAnswer + `,"dependencies":null}`,
+			wantPrefix: "the candidate review is saved (2 approved, 1 rejected), but the dependency review got no answer, so it may be saved or not: ",
+		},
+		{
+			name:       "the first request",
+			lost:       ghostCandidateBatch,
+			wantPrefix: "the candidate review got no answer, so it may be saved or not, and the dependency review was not sent: ",
+		},
+	} {
+		for _, asJSON := range []bool{false, true} {
+			name := tc.name
+			if asJSON {
+				name += " with --json"
+			}
+			t.Run(name, func(t *testing.T) {
+				var sent []string
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					sent = append(sent, r.URL.Path)
+					if r.URL.Path == tc.lost {
+						panic(http.ErrAbortHandler)
+					}
+					_, _ = w.Write([]byte(candidateAnswer))
+				}))
+				defer srv.Close()
+				args := []string{"batch", ghostScan, "--product", depProduct, "--approve-ids", jsonOf(t, []string{ghostCandidateID}), "--approve-dependency-ids", jsonOf(t, []string{depID})}
+				if asJSON {
+					args = append(args, "--json")
+				}
+				got := runGhost(t, srv, args...)
+				var lost *url.Error
+				if !errors.As(got.err, &lost) || !strings.HasPrefix(got.err.Error(), tc.wantPrefix) {
+					t.Errorf("error = %v, want the lost connection after %q", got.err, tc.wantPrefix)
+				}
+				if last := sent[len(sent)-1]; last != tc.lost {
+					t.Errorf("requests %v, want none after %s", sent, tc.lost)
+				}
+				switch {
+				case !asJSON || tc.wantJSON == "":
+					if got.stdout != tc.wantText {
+						t.Errorf("stdout:\n%q\nwant:\n%q", got.stdout, tc.wantText)
+					}
+				case !sameJSON(t, got.stdout, tc.wantJSON):
+					t.Errorf("--json output:\n%s\nwant:\n%s", got.stdout, tc.wantJSON)
+				}
+			})
+		}
 	}
 }
 
@@ -576,6 +667,8 @@ func TestGhostBatch_ChecksEveryIDListBeforeTheFirstRequest(t *testing.T) {
 		{"no list at all", nil, "at least one of --approve-ids, --reject-ids, --approve-dependency-ids or --reject-dependency-ids is required"},
 		{"a reason alone", []string{"--reject-reason", "x"}, "at least one of --approve-ids, --reject-ids, --approve-dependency-ids or --reject-dependency-ids is required"},
 		{"empty lists", []string{"--approve-ids", "[]", "--reject-dependency-ids", "[]"}, "at least one of --approve-ids, --reject-ids, --approve-dependency-ids or --reject-dependency-ids is required"},
+		{"given but empty candidate list", []string{"--approve-ids", "", "--approve-dependency-ids", valid}, "--approve-ids must be a JSON array of UUIDs: unexpected end of JSON input"},
+		{"given but empty dependency list", []string{"--approve-ids", valid, "--reject-dependency-ids", ""}, "--reject-dependency-ids must be a JSON array of UUIDs: unexpected end of JSON input"},
 		{"candidate approve list is no array", []string{"--approve-ids", "{}", "--approve-dependency-ids", valid}, "--approve-ids must be a JSON array of UUIDs: json: cannot unmarshal object into Go value of type []string"},
 		{"candidate reject list is no array", []string{"--reject-ids", "x", "--approve-dependency-ids", valid}, "--reject-ids must be a JSON array of UUIDs: invalid character 'x' looking for beginning of value"},
 		{"approve list is no array", []string{"--approve-ids", valid, "--approve-dependency-ids", `"` + depID + `"`}, "--approve-dependency-ids must be a JSON array of UUIDs: json: cannot unmarshal string into Go value of type []string"},

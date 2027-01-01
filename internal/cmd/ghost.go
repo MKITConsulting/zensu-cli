@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -19,6 +21,8 @@ const legacyGhostCandidateLimit = 200
 const legacyGhostScanRefusal = "at least one candidate is required"
 
 const ghostDependenciesBackend = "Zensu backend v0.136.0 or later"
+
+const ghostDependenciesUnknown = "this server does not know the dependencies of a ghost scan"
 
 const ghostWarningsHelp = "each warning is printed as a \"warning: <message>\" line on stderr after the summary, and --json keeps them in the response's warnings array."
 
@@ -59,7 +63,7 @@ func ghostDependencyRouteError(ctx context.Context, f *Factory, scanPath string,
 	if _, probeErr := f.request(ctx, http.MethodGet, scanPath, nil); probeErr != nil {
 		return err
 	}
-	return &codedError{code: codeUnsupported, message: "this server does not know the dependencies of a ghost scan; they need " + ghostDependenciesBackend}
+	return &codedError{code: codeUnsupported, message: ghostDependenciesUnknown + "; they need " + ghostDependenciesBackend}
 }
 
 func newGhostScanCmd(f *Factory) *cobra.Command {
@@ -80,8 +84,9 @@ func newGhostScanCmd(f *Factory) *cobra.Command {
 			"a component the product lacks is created, named from its --components entry when there is one. " +
 			"Every dependency needs dependentSlug, the feature that depends, and prerequisiteSlug, the feature it depends on; " +
 			"each names a candidate of this scan or an active feature of the product. kind defaults to requires: the dependent " +
-			"does not work without the prerequisite; uses means that it also works without it. A scan holds at most 1000 " +
-			"dependencies, and evidence has at most 2000 characters and becomes the note of the dependency. " +
+			"does not work without the prerequisite; uses means that it also works without it. evidence becomes the note of " +
+			"the dependency. The server takes at most 1000 dependencies per scan, 2000 characters of evidence each and 1 MiB " +
+			"for the whole request. " +
 			"Dependencies need " + ghostDependenciesBackend + ". An older server stores the candidates and drops the dependencies: " +
 			"its response has no dependenciesTotal, and a warning on stderr says so, with --json too. It refuses a scan of " +
 			"dependencies alone, and the command then fails with the error code unsupported. " +
@@ -93,11 +98,12 @@ func newGhostScanCmd(f *Factory) *cobra.Command {
 			if product == "" {
 				return fmt.Errorf("--product is required")
 			}
-			if candidates == "" && dependencies == "" {
+			givenCandidates, givenDependencies := cmd.Flags().Changed("candidates"), cmd.Flags().Changed("dependencies")
+			if !givenCandidates && !givenDependencies {
 				return fmt.Errorf("--candidates or --candidates-file is required, unless --dependencies or --dependencies-file is given")
 			}
 			payload := map[string]any{"source": source}
-			if candidates != "" {
+			if givenCandidates {
 				var candidatesData json.RawMessage
 				if err := json.Unmarshal([]byte(candidates), &candidatesData); err != nil {
 					return fmt.Errorf("--candidates must be a JSON array: %w", err)
@@ -117,7 +123,7 @@ func newGhostScanCmd(f *Factory) *cobra.Command {
 				payload["components"] = componentsData
 			}
 			var dependenciesData []json.RawMessage
-			if dependencies != "" {
+			if givenDependencies {
 				if err := json.Unmarshal([]byte(dependencies), &dependenciesData); err != nil {
 					return fmt.Errorf("--dependencies must be a JSON array: %w", err)
 				}
@@ -159,7 +165,7 @@ func newGhostScanCmd(f *Factory) *cobra.Command {
 				return err
 			}
 			if len(dependenciesData) > 0 && env.DependenciesTotal == nil {
-				if err := writeWarning(cmd.ErrOrStderr(), fmt.Sprintf("this server does not know dependencies, so it stored none of the %d sent; they need %s", len(dependenciesData), ghostDependenciesBackend)); err != nil {
+				if err := writeWarning(cmd.ErrOrStderr(), fmt.Sprintf("%s, so it stored none of the %d sent; they need %s", ghostDependenciesUnknown, len(dependenciesData), ghostDependenciesBackend)); err != nil {
 					return err
 				}
 			}
@@ -386,10 +392,11 @@ func (r ghostReview) sendForDependencies(ctx context.Context, f *Factory, scanPa
 	return raw, nil
 }
 
-func ghostIDs(flag, value string) ([]string, error) {
-	if value == "" {
+func ghostIDs(cmd *cobra.Command, flag string) ([]string, error) {
+	if !cmd.Flags().Changed(flag) {
 		return nil, nil
 	}
+	value, _ := cmd.Flags().GetString(flag)
 	var ids []string
 	if err := json.Unmarshal([]byte(value), &ids); err != nil {
 		return nil, fmt.Errorf("--%s must be a JSON array of UUIDs: %w", flag, err)
@@ -397,8 +404,8 @@ func ghostIDs(flag, value string) ([]string, error) {
 	return ids, nil
 }
 
-func ghostDependencyIDs(flag, value string) ([]string, error) {
-	ids, err := ghostIDs(flag, value)
+func ghostDependencyIDs(cmd *cobra.Command, flag string) ([]string, error) {
+	ids, err := ghostIDs(cmd, flag)
 	if err != nil {
 		return nil, err
 	}
@@ -419,12 +426,13 @@ func ghostReviewCounts(raw []byte) string {
 	return fmt.Sprintf("%d approved, %d rejected", res.Approved, res.Rejected)
 }
 
-func printGhostReview(w io.Writer, noun string, raw []byte, asJSON bool) error {
-	if asJSON {
-		return printJSON(w, raw)
-	}
+func printGhostReview(w io.Writer, noun string, raw []byte) error {
 	_, err := fmt.Fprintf(w, "%s complete: %s\n", noun, ghostReviewCounts(raw))
 	return err
+}
+
+func printGhostReviewsJSON(w io.Writer, candidates, dependencies []byte) error {
+	return printJSON(w, fmt.Appendf(nil, `{"candidates":%s,"dependencies":%s}`, jsonOrNull(candidates), jsonOrNull(dependencies)))
 }
 
 func jsonOrNull(raw []byte) []byte {
@@ -432,6 +440,14 @@ func jsonOrNull(raw []byte) []byte {
 		return raw
 	}
 	return []byte("null")
+}
+
+func ghostReviewVerdict(err error) string {
+	var lost *url.Error
+	if errors.As(err, &lost) {
+		return "got no answer, so it may be saved or not"
+	}
+	return "failed"
 }
 
 const (
@@ -442,30 +458,29 @@ const (
 func sendBothGhostReviews(ctx context.Context, f *Factory, scanPath string, candidates, dependencies ghostReview, asJSON bool) error {
 	candidatesRaw, err := candidates.sendForCandidates(ctx, f, scanPath)
 	if err != nil {
-		return fmt.Errorf("the candidate review failed, so the dependency review was not sent: %w", err)
+		return fmt.Errorf("the candidate review %s, and the dependency review was not sent: %w", ghostReviewVerdict(err), err)
 	}
 	saved := "the candidate review is saved (" + ghostReviewCounts(candidatesRaw) + ")"
 	if !asJSON {
-		if err := printGhostReview(f.Out, ghostCandidateReviewNoun, candidatesRaw, false); err != nil {
+		if err := printGhostReview(f.Out, ghostCandidateReviewNoun, candidatesRaw); err != nil {
 			return fmt.Errorf("%s, but the dependency review was not sent: %w", saved, err)
 		}
 	}
 	dependenciesRaw, reviewErr := dependencies.sendForDependencies(ctx, f, scanPath)
 	if asJSON {
-		both := fmt.Appendf(nil, `{"candidates":%s,"dependencies":%s}`, jsonOrNull(candidatesRaw), jsonOrNull(dependenciesRaw))
-		err = printJSON(f.Out, both)
+		err = printGhostReviewsJSON(f.Out, candidatesRaw, dependenciesRaw)
 	}
 	switch {
 	case reviewErr != nil:
-		return fmt.Errorf("%s, but the dependency review failed: %w", saved, reviewErr)
+		return fmt.Errorf("%s, but the dependency review %s: %w", saved, ghostReviewVerdict(reviewErr), reviewErr)
 	case asJSON:
 		return err
 	}
-	return printGhostReview(f.Out, ghostDependencyReviewNoun, dependenciesRaw, false)
+	return printGhostReview(f.Out, ghostDependencyReviewNoun, dependenciesRaw)
 }
 
 func newGhostBatchCmd(f *Factory) *cobra.Command {
-	var product, approveIDs, rejectIDs, approveDependencyIDs, rejectDependencyIDs, rejectReason string
+	var product, rejectReason string
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "batch <scan-id>",
@@ -474,7 +489,8 @@ func newGhostBatchCmd(f *Factory) *cobra.Command {
 			"--approve-dependency-ids and --reject-dependency-ids do the same for the dependencies that \"ghost dependencies\" lists; they need " + ghostDependenciesBackend + ". " +
 			"A call that names candidates and dependencies sends two requests, the candidates first, and the two share no transaction: " +
 			"when the second one fails, the candidate review stays saved, the command exits 1 and its error says what is saved. " +
-			"--json then prints one object that holds the two responses as candidates and dependencies; dependencies is null when that review failed. " +
+			"With one of the two dependency flags --json prints one object that holds the responses as candidates and dependencies; " +
+			"a kind is null when no id of it was given or its review failed. " +
 			"The counts cover only what the server changed: it skips an id of another scan and a dependency that is applied already.",
 		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,
@@ -482,19 +498,19 @@ func newGhostBatchCmd(f *Factory) *cobra.Command {
 			if product == "" {
 				return fmt.Errorf("--product is required")
 			}
-			approve, err := ghostIDs("approve-ids", approveIDs)
+			approve, err := ghostIDs(cmd, "approve-ids")
 			if err != nil {
 				return err
 			}
-			reject, err := ghostIDs("reject-ids", rejectIDs)
+			reject, err := ghostIDs(cmd, "reject-ids")
 			if err != nil {
 				return err
 			}
-			approveDependencies, err := ghostDependencyIDs("approve-dependency-ids", approveDependencyIDs)
+			approveDependencies, err := ghostDependencyIDs(cmd, "approve-dependency-ids")
 			if err != nil {
 				return err
 			}
-			rejectDependencies, err := ghostDependencyIDs("reject-dependency-ids", rejectDependencyIDs)
+			rejectDependencies, err := ghostDependencyIDs(cmd, "reject-dependency-ids")
 			if err != nil {
 				return err
 			}
@@ -506,25 +522,33 @@ func newGhostBatchCmd(f *Factory) *cobra.Command {
 				return fmt.Errorf("at least one of --approve-ids, --reject-ids, --approve-dependency-ids or --reject-dependency-ids is required")
 			case dependencies.empty():
 				raw, err := candidates.sendForCandidates(cmd.Context(), f, scanPath)
-				if err != nil {
+				switch {
+				case err != nil:
 					return err
+				case !asJSON:
+					return printGhostReview(f.Out, ghostCandidateReviewNoun, raw)
+				case cmd.Flags().Changed("approve-dependency-ids") || cmd.Flags().Changed("reject-dependency-ids"):
+					return printGhostReviewsJSON(f.Out, raw, nil)
 				}
-				return printGhostReview(f.Out, ghostCandidateReviewNoun, raw, asJSON)
+				return printJSON(f.Out, raw)
 			case candidates.empty():
 				raw, err := dependencies.sendForDependencies(cmd.Context(), f, scanPath)
-				if err != nil {
+				switch {
+				case err != nil:
 					return err
+				case asJSON:
+					return printGhostReviewsJSON(f.Out, nil, raw)
 				}
-				return printGhostReview(f.Out, ghostDependencyReviewNoun, raw, asJSON)
+				return printGhostReview(f.Out, ghostDependencyReviewNoun, raw)
 			}
 			return sendBothGhostReviews(cmd.Context(), f, scanPath, candidates, dependencies, asJSON)
 		},
 	}
 	cmd.Flags().StringVar(&product, "product", "", "product ID (required)")
-	cmd.Flags().StringVar(&approveIDs, "approve-ids", "", "JSON array of candidate UUIDs to approve")
-	cmd.Flags().StringVar(&rejectIDs, "reject-ids", "", "JSON array of candidate UUIDs to reject")
-	cmd.Flags().StringVar(&approveDependencyIDs, "approve-dependency-ids", "", "JSON array of detected dependency UUIDs to approve")
-	cmd.Flags().StringVar(&rejectDependencyIDs, "reject-dependency-ids", "", "JSON array of detected dependency UUIDs to reject")
+	cmd.Flags().String("approve-ids", "", "JSON array of candidate UUIDs to approve")
+	cmd.Flags().String("reject-ids", "", "JSON array of candidate UUIDs to reject")
+	cmd.Flags().String("approve-dependency-ids", "", "JSON array of detected dependency UUIDs to approve")
+	cmd.Flags().String("reject-dependency-ids", "", "JSON array of detected dependency UUIDs to reject")
 	cmd.Flags().StringVar(&rejectReason, "reject-reason", "", "reason for rejecting candidates and dependencies (plain text) (applies to all rejected)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output raw JSON")
 	return cmd
@@ -582,8 +606,9 @@ func newGhostApplyCmd(f *Factory) *cobra.Command {
 		Use:   "apply <scan-id>",
 		Short: "Apply all approved Ghost candidates and dependencies",
 		Long: "Apply all approved Ghost candidates as real features. Creates features, components, and links test/doc/source files. Set --enrich-existing when the product already has features defined - this links discovered tests, docs, and source files to matching existing features (by slug) instead of failing with a conflict error. Use --enrich-existing by default unless this is the very first scan on an empty product. " +
-			"With " + ghostDependenciesBackend + " the same apply adds the approved dependencies, and it can apply dependencies alone. A dependency the product has already stays unchanged, and one that cannot be added is skipped with a warning that names both features; the rest is still applied. " +
-			"An apply completes the scan, even when candidates or dependencies are still undecided, and on a partly applied scan with nothing approved left it only completes the scan. Only an admin's rollback in the Zensu web app opens a completed scan again. " +
+			"An apply completes the scan, even when candidates or dependencies are still undecided, so finish the review first. " +
+			"With " + ghostDependenciesBackend + " the same apply adds the approved dependencies. It can apply dependencies alone, and on a partly applied scan with nothing approved left it only completes the scan. A dependency the product has already stays unchanged, and one that cannot be added is skipped with a warning that names both features; the rest is still applied. " +
+			"What a completed scan left out goes into a new scan, or for a dependency into \"dependencies add\". An admin can reopen the scan with a rollback in the Zensu web app, but that permanently deletes the features and dependencies the apply created. " +
 			"The server may return warnings, for example when it could not use the scan's repository and linked the source files without one: " + ghostWarningsHelp,
 		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,

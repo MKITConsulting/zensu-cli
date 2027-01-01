@@ -553,9 +553,10 @@ active feature of the product, and `kind` is `requires` (the default) or `uses`:
 `ghost batch` reviews candidates and dependencies in two requests that share no transaction. When the
 second one fails, the command exits `1` and its error says what is saved already. `ghost apply` prints
 how many dependencies it created, how many the product had already and how many it skipped, with one
-`warning:` line on stderr for each skipped one. It takes everything that is approved, which can be
-dependencies alone, and completes the scan, even when candidates or dependencies are still undecided.
-On a partly applied scan with nothing approved left it only completes the scan.
+`warning:` line on stderr for each skipped one. It takes everything that is approved and completes the
+scan, even when candidates or dependencies are still undecided, so finish the review first. From
+backend v0.136.0 on it can consist of dependencies alone, and on a partly applied scan with nothing
+approved left it only completes the scan.
 
 Dependencies of a scan need Zensu backend v0.136.0 or later. An older server stores the candidates and
 drops the dependencies: the command says so in a `warning:` line on stderr, and with `--json` the

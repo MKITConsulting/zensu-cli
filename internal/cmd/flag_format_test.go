@@ -212,14 +212,15 @@ func TestGhostScanHelp_ShowsCandidateComponentAndDependencySchema(t *testing.T) 
 
 func TestGhostHelp_NamesWhatAnApplyClosesAndTheBackendForDependencies(t *testing.T) {
 	for name, wants := range map[string][]string{
-		"scan":         {"Zensu backend v0.136.0 or later", "its response has no dependenciesTotal", "the error code unsupported"},
+		"scan":         {"Zensu backend v0.136.0 or later", "its response has no dependenciesTotal", "the error code unsupported", "1 MiB for the whole request"},
 		"dependencies": {"Zensu backend v0.136.0 or later", "the error code unsupported"},
 		"batch":        {"Zensu backend v0.136.0 or later", "the two share no transaction", "the candidate review stays saved"},
 		"apply": {
 			"Zensu backend v0.136.0 or later",
-			"it can apply dependencies alone",
-			"completes the scan, even when candidates or dependencies are still undecided",
+			"It can apply dependencies alone",
+			"An apply completes the scan, even when candidates or dependencies are still undecided",
 			"on a partly applied scan with nothing approved left it only completes the scan",
+			"permanently deletes the features and dependencies the apply created",
 		},
 	} {
 		sub, _, err := NewRootCmd().Find([]string{"ghost", name})

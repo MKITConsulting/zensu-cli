@@ -32,7 +32,7 @@ func ghostExpectArgs(extra ...string) []string {
 
 func ghostApplyServer(check, apply fakeReply) map[string]func(recordedRequest) fakeReply {
 	return map[string]func(recordedRequest) fakeReply{"POST " + ghostApplyRoute: func(r recordedRequest) fakeReply {
-		if strings.Contains(r.Raw, `"applyIds"`) {
+		if strings.Contains(r.Raw, ghostNoCandidate) {
 			return check
 		}
 		return apply
@@ -41,42 +41,64 @@ func ghostApplyServer(check, apply fakeReply) map[string]func(recordedRequest) f
 
 func TestGhostApply_SendsTheStateThatWasShown(t *testing.T) {
 	checks := ghostRefusal(http.StatusConflict, "scan_changed", ghostChangedMessage)
-	applied := ghostApplied(2, 1, 0, 0)
-	const summary = "Applied scan " + ghostScan + ": 2 features created, 0 enriched, 0 components created, 1 dependencies created, 0 existing, 0 skipped\n"
+	const summary = "Applied scan " + ghostScan + ": "
+	shown := `{"applyIds":` + ghostShownCandidates + `,"expected":{"candidateIds":` + ghostShownCandidates + `,"dependencyIds":` + ghostShownEdges + `}}`
+	upper := `["` + strings.ToUpper(ghostCandidateID) + `","` + ghostCandidateID + `","` + ghostOtherCandidateID + `"]`
 	for _, tc := range []struct {
-		name  string
-		args  []string
-		body  string
-		query url.Values
+		name    string
+		args    []string
+		applied map[string]any
+		stdout  string
+		body    string
+		query   url.Values
 	}{
 		{
-			name:  "both lists",
-			args:  ghostExpectArgs(),
-			body:  `{"expected":{"candidateIds":` + ghostShownCandidates + `,"dependencyIds":` + ghostShownEdges + `}}`,
-			query: url.Values{},
+			name:    "both lists",
+			args:    ghostExpectArgs(),
+			applied: ghostApplied(2, 1, 0, 0),
+			stdout:  "2 features created, 0 enriched, 0 components created, 1 dependencies created, 0 existing, 0 skipped\n",
+			body:    shown,
 		},
 		{
-			name:  "an empty list says that nothing waits there",
-			args:  []string{"apply", ghostScan, "--product", depProduct, "--expect-candidate-ids", "[]", "--expect-dependency-ids", ghostShownEdges},
-			body:  `{"expected":{"candidateIds":[],"dependencyIds":` + ghostShownEdges + `}}`,
-			query: url.Values{},
+			name:    "a skipped and an existing dependency were shown too",
+			args:    []string{"apply", ghostScan, "--product", depProduct, "--expect-candidate-ids", ghostShownCandidates, "--expect-dependency-ids", `["` + ghostEdgeID + `","` + ghostCandidateID + `"]`},
+			applied: ghostApplied(2, 0, 1, 1),
+			stdout:  "2 features created, 0 enriched, 0 components created, 0 dependencies created, 1 existing, 1 skipped\n",
+			body:    `{"applyIds":` + ghostShownCandidates + `,"expected":{"candidateIds":` + ghostShownCandidates + `,"dependencyIds":["` + ghostEdgeID + `","` + ghostCandidateID + `"]}}`,
 		},
 		{
-			name:  "two empty lists only complete the scan",
-			args:  []string{"apply", ghostScan, "--product", depProduct, "--expect-candidate-ids", "[]", "--expect-dependency-ids", " [ ] "},
-			body:  `{"expected":{"candidateIds":[],"dependencyIds":[]}}`,
-			query: url.Values{},
+			name:    "an id in upper case and a repeated one count once",
+			args:    []string{"apply", ghostScan, "--product", depProduct, "--expect-candidate-ids", upper, "--expect-dependency-ids", ghostShownEdges},
+			applied: ghostApplied(2, 1, 0, 0),
+			stdout:  "2 features created, 0 enriched, 0 components created, 1 dependencies created, 0 existing, 0 skipped\n",
+			body:    `{"applyIds":` + upper + `,"expected":{"candidateIds":` + upper + `,"dependencyIds":` + ghostShownEdges + `}}`,
 		},
 		{
-			name:  "next to --enrich-existing",
-			args:  ghostExpectArgs("--enrich-existing"),
-			body:  `{"expected":{"candidateIds":` + ghostShownCandidates + `,"dependencyIds":` + ghostShownEdges + `}}`,
-			query: url.Values{"enrich_existing": {"true"}},
+			name:    "an empty candidate list selects nothing and says that none waits",
+			args:    []string{"apply", ghostScan, "--product", depProduct, "--expect-candidate-ids", "[]", "--expect-dependency-ids", ghostShownEdges},
+			applied: ghostApplied(0, 1, 0, 0),
+			stdout:  "0 features created, 0 enriched, 0 components created, 1 dependencies created, 0 existing, 0 skipped\n",
+			body:    `{"expected":{"candidateIds":[],"dependencyIds":` + ghostShownEdges + `}}`,
+		},
+		{
+			name:    "two empty lists only complete the scan",
+			args:    []string{"apply", ghostScan, "--product", depProduct, "--expect-candidate-ids", "[]", "--expect-dependency-ids", " [ ] "},
+			applied: ghostApplied(0, 0, 0, 0),
+			stdout:  "0 features created, 0 enriched, 0 components created, 0 dependencies created, 0 existing, 0 skipped; nothing approved was waiting, so the apply only completed the scan\n",
+			body:    `{"expected":{"candidateIds":[],"dependencyIds":[]}}`,
+		},
+		{
+			name:    "next to --enrich-existing",
+			args:    ghostExpectArgs("--enrich-existing"),
+			applied: map[string]any{"featuresCreated": 1, "featuresEnriched": 1, "componentsCreated": 0, "dependenciesCreated": 1, "dependenciesExisting": 0, "dependenciesSkipped": 0},
+			stdout:  "1 features created, 1 enriched, 0 components created, 1 dependencies created, 0 existing, 0 skipped\n",
+			body:    shown,
+			query:   url.Values{"enrich_existing": {"true"}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv, api := newFakeAPI(t, ghostApplyServer(checks, fakeReply{Body: applied}))
-			runGhost(t, srv, tc.args...).want(t, summary, "")
+			srv, api := newFakeAPI(t, ghostApplyServer(checks, fakeReply{Body: tc.applied}))
+			runGhost(t, srv, tc.args...).want(t, summary+tc.stdout, "")
 			calls := api.calls()
 			if len(calls) != 2 {
 				t.Fatalf("requests = %v, want the check and then the apply", api.summary())
@@ -93,6 +115,7 @@ func TestGhostApply_SendsTheStateThatWasShown(t *testing.T) {
 		})
 	}
 	t.Run("--json prints the response of the apply alone", func(t *testing.T) {
+		applied := ghostApplied(2, 1, 0, 0)
 		srv, _ := newFakeAPI(t, ghostApplyServer(checks, fakeReply{Body: applied}))
 		got := runGhost(t, srv, ghostExpectArgs("--json")...)
 		got.want(t, got.stdout, "")
@@ -122,7 +145,7 @@ func TestGhostApply_ReadsTheExpectedIDsFromFilesAndStdin(t *testing.T) {
 				t.Fatal(err)
 			}
 			calls := api.calls()
-			want := `{"expected":{"candidateIds":` + ghostShownCandidates + `,"dependencyIds":` + ghostShownEdges + `}}`
+			want := `{"applyIds":` + ghostShownCandidates + `,"expected":{"candidateIds":` + ghostShownCandidates + `,"dependencyIds":` + ghostShownEdges + `}}`
 			if len(calls) != 2 || !sameJSON(t, calls[1].Raw, want) {
 				t.Errorf("requests = %+v, want the check and then %s", calls, want)
 			}
@@ -151,6 +174,82 @@ func TestGhostApply_RefusesAScanThatChangedAfterItWasShown(t *testing.T) {
 	}
 }
 
+func TestGhostApply_LeavesEveryOtherRefusalOfTheApplyAsItIs(t *testing.T) {
+	checks := ghostRefusal(http.StatusConflict, "scan_changed", ghostChangedMessage)
+	for _, tc := range []struct {
+		name   string
+		apply  fakeReply
+		stderr string
+	}{
+		{"somebody completed the scan after the check", ghostRefusal(http.StatusConflict, "scan_not_in_review", ghostClosedMessage), "error: " + ghostClosedMessage + " (status 409, code scan_not_in_review)\n"},
+		{"two lists that leave nothing to apply", ghostRefusal(http.StatusBadRequest, "bad_request", "no approved candidates or dependencies to apply"), "error: no approved candidates or dependencies to apply (status 400, code bad_request)\n"},
+		{"a busy scan", ghostRefusal(http.StatusServiceUnavailable, "resource_busy", "try again"), "error: try again (status 503, code resource_busy)\n"},
+		{"a failing server", fakeReply{Status: http.StatusBadGateway, Body: map[string]any{"message": "bad gateway"}}, "error: bad gateway (status 502)\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, api := newFakeAPI(t, ghostApplyServer(checks, tc.apply))
+			runGhost(t, srv, ghostExpectArgs()...).want(t, "", tc.stderr)
+			if got := api.count(http.MethodPost, ghostApplyRoute); got != 2 {
+				t.Errorf("requests = %d, want the check and one apply, never a retry", got)
+			}
+		})
+	}
+}
+
+func TestGhostApply_SaysWhichRequestGotNoAnswer(t *testing.T) {
+	checks := ghostRefusal(http.StatusConflict, "scan_changed", ghostChangedMessage)
+	for _, tc := range []struct {
+		name         string
+		check, apply fakeReply
+		err          string
+		requests     int
+	}{
+		{"the check", fakeReply{Abort: true}, fakeReply{Body: ghostApplied(2, 1, 0, 0)}, "the check before the apply got no answer, so nothing was applied: ", 1},
+		{"the apply", checks, fakeReply{Abort: true}, "the apply got no answer, so it may have run or not: ", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, api := newFakeAPI(t, ghostApplyServer(tc.check, tc.apply))
+			got := runGhost(t, srv, ghostExpectArgs()...)
+			if got.err == nil || !strings.HasPrefix(got.err.Error(), tc.err) || got.stdout != "" {
+				t.Errorf("outcome = %+v, want no output and an error that starts with %q", got, tc.err)
+			}
+			if calls := api.count(http.MethodPost, ghostApplyRoute); calls != tc.requests {
+				t.Errorf("requests = %d, want %d", calls, tc.requests)
+			}
+		})
+	}
+}
+
+func TestGhostApply_ReportsAServerThatTookSomethingElse(t *testing.T) {
+	checks := ghostRefusal(http.StatusConflict, "scan_changed", ghostChangedMessage)
+	const (
+		summary = "Applied scan " + ghostScan + ": "
+		took    = "the apply took %s, but 2 candidates and 1 dependencies were expected; look at the scan before you go on"
+	)
+	for _, tc := range []struct {
+		name    string
+		applied map[string]any
+		stdout  string
+		took    string
+	}{
+		{"one more dependency", ghostApplied(2, 2, 0, 0), "2 features created, 0 enriched, 0 components created, 2 dependencies created, 0 existing, 0 skipped\n", "2 candidates and 2 dependencies"},
+		{"one more candidate", ghostApplied(3, 1, 0, 0), "3 features created, 0 enriched, 0 components created, 1 dependencies created, 0 existing, 0 skipped\n", "3 candidates and 1 dependencies"},
+		{"no dependency", ghostApplied(2, 0, 0, 0), "2 features created, 0 enriched, 0 components created, 0 dependencies created, 0 existing, 0 skipped\n", "2 candidates and 0 dependencies"},
+		{"a server without dependency counts", map[string]any{"featuresCreated": 2, "featuresEnriched": 0, "componentsCreated": 0}, "2 features created, 0 enriched, 0 components created\n", "2 candidates and 0 dependencies"},
+	} {
+		message := strings.Replace(took, "%s", tc.took, 1)
+		t.Run(tc.name, func(t *testing.T) {
+			srv, _ := newFakeAPI(t, ghostApplyServer(checks, fakeReply{Body: tc.applied}))
+			runGhost(t, srv, ghostExpectArgs()...).want(t, summary+tc.stdout, "error: "+message+"\n")
+			got := runGhost(t, srv, ghostExpectArgs("--json")...)
+			got.want(t, got.stdout, "error: "+message+"\n"+`{"error":{"message":"`+message+`"}}`+"\n")
+			if !sameJSON(t, got.stdout, jsonOf(t, tc.applied)) {
+				t.Errorf("--json output:\n%s\nwant the server's response, because the apply did run:\n%s", got.stdout, jsonOf(t, tc.applied))
+			}
+		})
+	}
+}
+
 func TestGhostApply_NeverAppliesOnAServerThatIgnoresTheLists(t *testing.T) {
 	const line = "error: " + ghostUncheckedError + "\n"
 	for _, tc := range []struct {
@@ -159,7 +258,6 @@ func TestGhostApply_NeverAppliesOnAServerThatIgnoresTheLists(t *testing.T) {
 	}{
 		{"it refuses the unknown candidate", ghostRefusal(http.StatusBadRequest, "bad_request", "candidate "+ghostNoCandidate+" not found or not approved")},
 		{"nothing is approved yet", ghostRefusal(http.StatusBadRequest, "bad_request", "no approved candidates or dependencies to apply")},
-		{"its refusal has no code", fakeReply{Status: http.StatusBadRequest, Body: map[string]any{"error": "candidate not found or not approved"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv, api := newFakeAPI(t, ghostApplyServer(tc.check, fakeReply{Body: ghostApplied(3, 2, 0, 0)}))
@@ -184,6 +282,7 @@ func TestGhostApply_StopsWhenTheCheckEndsInAnythingElse(t *testing.T) {
 		{"an API key", ghostRefusal(http.StatusForbidden, "interactive_user_required", "a person has to decide"), "error: a person has to decide (status 403, code interactive_user_required)\n"},
 		{"an unknown scan", ghostRefusal(http.StatusNotFound, "not_found", "ghost scan not found"), "error: ghost scan not found (status 404, code not_found)\n"},
 		{"a busy scan", ghostRefusal(http.StatusServiceUnavailable, "resource_busy", "try again"), "error: try again (status 503, code resource_busy)\n"},
+		{"a gateway with a refusal of its own", fakeReply{Status: http.StatusBadRequest, Body: map[string]any{"message": "request blocked"}}, "error: request blocked (status 400)\n"},
 		{"a server that takes the apply it has to refuse", fakeReply{Body: ghostApplied(3, 2, 0, 0)}, "error: this server ran the apply without comparing the scan with the expected ids; look at the scan before you go on\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -194,18 +293,6 @@ func TestGhostApply_StopsWhenTheCheckEndsInAnythingElse(t *testing.T) {
 			}
 		})
 	}
-	t.Run("no answer", func(t *testing.T) {
-		srv, api := newFakeAPI(t, ghostApplyServer(fakeReply{Abort: true}, fakeReply{Body: ghostApplied(3, 2, 0, 0)}))
-		got := runGhost(t, srv, ghostExpectArgs()...)
-		if got.err == nil || got.stdout != "" {
-			t.Errorf("outcome = %+v, want a failure without output", got)
-		}
-		for _, call := range api.calls() {
-			if !sameJSON(t, call.Raw, ghostCheckRequest) {
-				t.Errorf("request = %s, want only the check", call.Raw)
-			}
-		}
-	})
 }
 
 func TestGhostApply_NeverTakesATypoInAnIDForAnOlderServer(t *testing.T) {

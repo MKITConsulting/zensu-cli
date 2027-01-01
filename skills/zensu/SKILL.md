@@ -347,18 +347,22 @@ as `src/checkout.go:12 calls payments.Charge`.
   candidate whose `created_feature_id` is `null`, `--expect-dependency-ids` every
   approved dependency whose `apply_action` is `null`; pass both, with `[]` for none.
   Take the ids from the lists you showed, never from a new read after the user agreed.
-  `scan_changed` means that somebody decided something in the meantime and nothing was
-  applied: show the new state and ask again. `unsupported` means that the server is too
-  old to compare, and nothing was applied either: tell the user, and apply without the
-  two flags only when they agree to that.
+  `scan_changed` means that your ids do not match what waits, and nothing was applied.
+  Read both lists again. If they differ from what you showed, somebody decided something
+  in the meantime: show the new state and ask again. If they are the same, your ids were
+  incomplete: name everything approved that waits, not only what was approved just now.
+  `unsupported` means that the server is too old to compare, and nothing was applied
+  either. Tell the user that an apply without the two flags also takes whatever somebody
+  approves until it runs. Only when they agree to that, read both lists once more right
+  before it, and stop if they differ from what you showed.
 - **Finish the review before you apply.** An apply takes everything approved,
   which can be dependencies alone, and completes the scan even when candidates or
   dependencies are still undecided. Then report `dependenciesCreated`,
   `dependenciesExisting` and `dependenciesSkipped`; each skipped dependency is a
   warning with its `code`, `dependentSlug` and `prerequisiteSlug`. The code
   `dependency_kind_differs` is no skip: the product has the dependency already with
-  another kind, and it stays as it is. No second apply
-  tries it again: add it with `dependencies add` once the cause is gone.
+  another kind, and it stays as it is. No second apply tries a skipped dependency
+  again: add it with `dependencies add` once the cause is gone.
 - **Never propose a rollback to catch up on a review.** In the web app it reopens
   a completed scan, but it permanently deletes the features and dependencies the
   apply created. Report what was left out in a new scan.

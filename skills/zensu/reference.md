@@ -343,8 +343,9 @@ an API key too.
 
 `batch` and `apply` work only while the scan is in review. Once an apply has completed
 it, they fail with `409` and the code `scan_not_in_review`; backend v0.137.0 and older
-send the code `conflict` instead. `approve` and `reject` fail the same way, but there an
-older server still changes the candidate, although no apply takes it any more.
+send the code `conflict` instead. `approve` and `reject` fail with `scan_not_in_review`
+too, but only on a newer backend: up to v0.137.0 they succeed and change the candidate,
+although no apply takes it any more.
 
 #### Apply only what was shown
 
@@ -357,22 +358,33 @@ after you showed the scan to a person. To rule that out, name what you showed:
   `review_status` is `approved` and `apply_action` is `null`.
 
 The two flags go together, and `[]` says that nothing of that kind waits. Take the ids
-from the lists the person confirmed, not from a new read after that. If the lists no
-longer match what waits for the apply, because somebody approved more or withdrew an
+from the lists the person confirmed, not from a new read after that. If the lists do not
+match what waits for the apply, for example because somebody approved more or withdrew an
 approval, the server applies nothing and the command exits `1`:
 
 ```
 error: nothing was applied: the approved candidates or dependencies of the scan changed after they were read; read them again before you apply (status 409, code scan_changed)
 ```
 
-Read both lists again, show them and have them confirmed before the next apply.
+Read both lists again, show them and have them confirmed before the next apply. If they
+equal what you showed before, your ids were incomplete: they have to cover everything
+approved that waits, not only what was approved last.
 
 The comparison needs a Zensu backend newer than v0.137.0. An older server would ignore
 the lists without a word. So the command first asks for an apply that no server can carry
 out, because it names a candidate that does not exist. Only a server that compares answers
 that with `scan_changed`. With an older one the command applies nothing and fails with the
 code `unsupported`: update the server, or let the person decide about an apply without the
-two flags.
+two flags, which also takes whatever somebody approves until it runs.
+
+After the apply the command compares the counts of the answer with your ids. They differ
+only when a server skipped the comparison after all, for example while it is being updated
+from an older version. Then the result is printed as usual, but the command exits `1` and
+the error names both counts.
+
+When a request gets no answer, the error says which one it was: after the check nothing was
+applied, after the apply itself it may have run or not. Running the command again with the
+same ids is safe, because a scan that an apply has completed ends in `scan_not_in_review`.
 
 #### Dependencies of a scan
 

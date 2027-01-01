@@ -455,9 +455,13 @@ func jsonOrNull(raw []byte) []byte {
 	return []byte("null")
 }
 
-func ghostReviewVerdict(err error) string {
+func ghostGotNoAnswer(err error) bool {
 	var lost *url.Error
-	if errors.As(err, &lost) {
+	return errors.As(err, &lost)
+}
+
+func ghostReviewVerdict(err error) string {
+	if ghostGotNoAnswer(err) {
 		return "got no answer, so it may be saved or not"
 	}
 	return "failed"
@@ -625,8 +629,10 @@ func requireGhostComparison(ctx context.Context, f *Factory, path string) error 
 	switch {
 	case ok && e.code == ghostScanChanged:
 		return nil
-	case ok && e.status == http.StatusBadRequest:
+	case ok && e.status == http.StatusBadRequest && e.code == "bad_request":
 		return &codedError{code: codeUnsupported, message: "this server does not compare the scan with the expected ids, so nothing was applied; that needs " + ghostComparisonBackend}
+	case ghostGotNoAnswer(err):
+		return fmt.Errorf("the check before the apply got no answer, so nothing was applied: %w", err)
 	}
 	return err
 }
@@ -638,9 +644,13 @@ func applyGhostScan(ctx context.Context, f *Factory, path string, expected *ghos
 	if err := requireGhostComparison(ctx, f, path); err != nil {
 		return nil, err
 	}
-	raw, err := ghostApplyRequest{Expected: *expected}.send(ctx, f, path)
-	if e, ok := apiErrorOf(err); ok && e.code == ghostScanChanged {
+	raw, err := ghostApplyRequest{ApplyIDs: expected.CandidateIDs, Expected: *expected}.send(ctx, f, path)
+	e, ok := apiErrorOf(err)
+	switch {
+	case ok && e.code == ghostScanChanged:
 		return nil, fmt.Errorf("nothing was applied: %w", err)
+	case ghostGotNoAnswer(err):
+		return nil, fmt.Errorf("the apply got no answer, so it may have run or not: %w", err)
 	}
 	return raw, err
 }
@@ -666,6 +676,40 @@ func (r ghostApplyResult) summary() string {
 		counts += "; nothing approved was waiting, so the apply only completed the scan"
 	}
 	return counts
+}
+
+func distinctUUIDs(ids []string) int {
+	distinct := map[string]bool{}
+	for _, id := range ids {
+		distinct[strings.ToLower(id)] = true
+	}
+	return len(distinct)
+}
+
+func (r ghostApplyResult) requireExpected(expected ghostExpected) error {
+	candidates, dependencies := r.FeaturesCreated+r.FeaturesEnriched, 0
+	for _, count := range []*int{r.DependenciesCreated, r.DependenciesExisting, r.DependenciesSkipped} {
+		if count != nil {
+			dependencies += *count
+		}
+	}
+	wantCandidates, wantDependencies := distinctUUIDs(expected.CandidateIDs), distinctUUIDs(expected.DependencyIDs)
+	if candidates == wantCandidates && dependencies == wantDependencies {
+		return nil
+	}
+	return fmt.Errorf("the apply took %d candidates and %d dependencies, but %d candidates and %d dependencies were expected; look at the scan before you go on", candidates, dependencies, wantCandidates, wantDependencies)
+}
+
+func (r ghostApplyResult) print(out, warnings io.Writer, scan string) error {
+	if _, err := fmt.Fprintf(out, "Applied scan %s: %s\n", scan, r.summary()); err != nil {
+		return err
+	}
+	for _, warning := range r.Warnings {
+		if err := writeWarning(warnings, ghostApplyWarning(warning)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func ghostApplyWarning(data json.RawMessage) string {
@@ -698,7 +742,7 @@ func newGhostApplyCmd(f *Factory) *cobra.Command {
 		Long: "Apply all approved Ghost candidates as real features. Creates features, components, and links test/doc/source files. Set --enrich-existing when the product already has features defined - this links discovered tests, docs, and source files to matching existing features (by slug) instead of failing with a conflict error. Use --enrich-existing by default unless this is the very first scan on an empty product. " +
 			"An apply completes the scan, even when candidates or dependencies are still undecided, so finish the review first. " +
 			"With " + ghostDependenciesBackend + " the same apply adds the approved dependencies. It can apply dependencies alone, and on a partly applied scan with nothing approved left it only completes the scan. A dependency the product has already stays unchanged, and one that cannot be added is skipped with a warning that names both features; the rest is still applied. " +
-			"To apply only what a person has seen, name it: --expect-candidate-ids lists every approved candidate without a feature, --expect-dependency-ids every approved dependency that is not applied yet, and '[]' stands for none. If the lists no longer match what waits for the apply, because somebody approved more or withdrew an approval, nothing is applied and the command fails with the error code " + ghostScanChanged + ". " +
+			"To apply only what a person has seen, name it: --expect-candidate-ids lists every approved candidate without a feature, --expect-dependency-ids every approved dependency that is not applied yet, and '[]' stands for none. If the lists do not match what waits for the apply, for example because somebody approved more or withdrew an approval, nothing is applied and the command fails with the error code " + ghostScanChanged + ". " +
 			"The comparison needs " + ghostComparisonBackend + "; against an older one the command applies nothing and fails with the error code " + codeUnsupported + ". Without the two flags the apply takes everything that is approved by then. " +
 			"What a completed scan left out goes into a new scan, or for a dependency into \"dependencies add\". An admin can reopen the scan with a rollback in the Zensu web app, but that permanently deletes the features and dependencies the apply created. " +
 			"The server may return warnings, for example when it could not use the scan's repository and linked the source files without one: " + ghostWarningsHelp,
@@ -723,20 +767,17 @@ func newGhostApplyCmd(f *Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if asJSON {
-				return printJSON(f.Out, raw)
-			}
 			var res ghostApplyResult
 			_ = json.Unmarshal(raw, &res)
-			if _, err = fmt.Fprintf(f.Out, "Applied scan %s: %s\n", args[0], res.summary()); err != nil {
+			if asJSON {
+				err = printJSON(f.Out, raw)
+			} else {
+				err = res.print(f.Out, cmd.ErrOrStderr(), args[0])
+			}
+			if err != nil || expected == nil {
 				return err
 			}
-			for _, warning := range res.Warnings {
-				if err := writeWarning(cmd.ErrOrStderr(), ghostApplyWarning(warning)); err != nil {
-					return err
-				}
-			}
-			return nil
+			return res.requireExpected(*expected)
 		},
 	}
 	cmd.Flags().StringVar(&product, "product", "", "product ID (required)")

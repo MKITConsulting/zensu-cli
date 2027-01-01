@@ -567,10 +567,10 @@ zensu ghost apply <scan-id> --product <product-id> --enrich-existing \
   --expect-candidate-ids '["<candidate-id>"]' --expect-dependency-ids '["<dependency-id>"]'
 ```
 
-If the lists no longer match what waits for the apply, because somebody approved more or withdrew an
-approval, nothing is applied and the command fails with the code `scan_changed`. The two flags go
-together, and `[]` stands for none. They need a Zensu backend newer than v0.137.0; against an older one
-the command applies nothing and fails, and the JSON error line carries the code `unsupported`.
+If the lists do not match what waits for the apply, for example because somebody approved more or
+withdrew an approval, nothing is applied and the command fails with the code `scan_changed`. The two
+flags go together, and `[]` stands for none. They need a Zensu backend newer than v0.137.0; against an
+older one the command applies nothing and fails, and the JSON error line carries the code `unsupported`.
 
 Dependencies of a scan need Zensu backend v0.136.0 or later. An older server stores the candidates and
 drops the dependencies: the command says so in a `warning:` line on stderr, and with `--json` the

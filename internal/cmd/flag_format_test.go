@@ -221,6 +221,11 @@ func TestGhostHelp_NamesWhatAnApplyClosesAndTheBackendForDependencies(t *testing
 			"An apply completes the scan, even when candidates or dependencies are still undecided",
 			"on a partly applied scan with nothing approved left it only completes the scan",
 			"permanently deletes the features and dependencies the apply created",
+			"lists every approved candidate without a feature",
+			"every approved dependency that is not applied yet",
+			"nothing is applied and the command fails with the error code scan_changed",
+			"The comparison needs a Zensu backend newer than v0.137.0; against an older one the command applies nothing and fails with the error code unsupported",
+			"Without the two flags the apply takes everything that is approved by then",
 		},
 	} {
 		sub, _, err := NewRootCmd().Find([]string{"ghost", name})

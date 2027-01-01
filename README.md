@@ -558,6 +558,20 @@ scan, even when candidates or dependencies are still undecided, so finish the re
 backend v0.136.0 on it can consist of dependencies alone, and on a partly applied scan with nothing
 approved left it only completes the scan.
 
+Somebody else may approve more while you read. To apply only what you have seen, name it: the ids of
+every approved candidate that has no feature yet, and of every approved dependency that is not applied
+yet:
+
+```bash
+zensu ghost apply <scan-id> --product <product-id> --enrich-existing \
+  --expect-candidate-ids '["<candidate-id>"]' --expect-dependency-ids '["<dependency-id>"]'
+```
+
+If the lists do not match what waits for the apply, for example because somebody approved more or
+withdrew an approval, nothing is applied and the command fails with the code `scan_changed`. The two
+flags go together, and `[]` stands for none. They need a Zensu backend newer than v0.137.0; against an
+older one the command applies nothing and fails, and the JSON error line carries the code `unsupported`.
+
 Dependencies of a scan need Zensu backend v0.136.0 or later. An older server stores the candidates and
 drops the dependencies: the command says so in a `warning:` line on stderr, and with `--json` the
 response has no `dependenciesTotal`. There, a scan of dependencies alone, `ghost dependencies` and the

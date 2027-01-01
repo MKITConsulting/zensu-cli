@@ -207,8 +207,12 @@ var valueFileFlags = []struct {
 	{[]string{"ghost", "scan"}, "candidates", true},
 	{[]string{"ghost", "scan"}, "components", true},
 	{[]string{"ghost", "scan"}, "dependencies", true},
+	{[]string{"ghost", "apply"}, "expect-candidate-ids", true},
+	{[]string{"ghost", "apply"}, "expect-dependency-ids", true},
 	{[]string{"ci", "pull-request"}, "body", false},
 }
+
+var valueFileFlagsWithTheirOwnTest = []string{"ghost apply --expect-candidate-ids", "ghost apply --expect-dependency-ids"}
 
 func listedValueFileFlags() []string {
 	var listed []string
@@ -372,7 +376,7 @@ func TestValueFiles_ReachTheRequestBody(t *testing.T) {
 	}
 	srv, _ := newFakeAPI(t, map[string]func(recordedRequest) fakeReply{})
 	factory, _ := testFactory(srv)
-	var covered []string
+	covered := slices.Clone(valueFileFlagsWithTheirOwnTest)
 	for _, tc := range cases {
 		covered = append(covered, tc.newCmd(factory).Name()+" "+tc.args[0]+" --"+tc.flag)
 	}

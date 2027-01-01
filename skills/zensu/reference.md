@@ -97,11 +97,11 @@ error: the order is held by another attempt or its lease expired; stop without f
 `message` is the error text without the status suffix. `status` and `code` are
 left out when absent, so a network, flag or validation error carries only
 `message`. Three codes are the CLI's own verdicts and come without a `status`:
-`unsupported`, when the server is too old, from `ai-work status` and, for the
-dependencies of a scan, from `ghost scan`, `ghost dependencies` and
-`ghost batch`; `not_found` from `ai-work status`; and
-`ai_work_progress_unit_full` from `ai-work report`. They appear only in this
-line, never in the `error:` text. The line follows the `--json` flag, not a
+`unsupported`, when the server is too old, from `ai-work status`, from
+`ghost scan`, `ghost dependencies` and `ghost batch` for the dependencies of a
+scan, and from `ghost apply` for the ids it is expected to apply; `not_found`
+from `ai-work status`; and `ai_work_progress_unit_full` from `ai-work report`.
+They appear only in this line, never in the `error:` text. The line follows the `--json` flag, not a
 command's default output: commands that print JSON by default, such as
 `work get` or `features get`, add the line only with `--json`. Branch on
 `code` from this last line. The update notice never appears when stderr is not a
@@ -319,6 +319,8 @@ zensu ghost batch <scan-id> --product <id>          # at least one of the four i
     [--approve-dependency-ids '<json-uuids>'] [--reject-dependency-ids '<json-uuids>']
     [--reject-reason text] [--json]
 zensu ghost apply <scan-id> --product <id> [--enrich-existing] [--json]
+    [--expect-candidate-ids '<json-uuids>' | --expect-candidate-ids-file <path>]
+    [--expect-dependency-ids '<json-uuids>' | --expect-dependency-ids-file <path>]   # both lists or none
 ```
 
 `apply` creates features, components, and links test/doc/source files. Use
@@ -338,6 +340,51 @@ warnings has a `code` and a `message`. Pass these warnings on to the user.
 login with `zensu auth login`, and the server refuses an API key with
 `403 interactive_user_required`. `scan`, `candidates` and `dependencies` accept
 an API key too.
+
+`batch` and `apply` work only while the scan is in review. Once an apply has completed
+it, they fail with `409` and the code `scan_not_in_review`; backend v0.137.0 and older
+send the code `conflict` instead. `approve` and `reject` fail with `scan_not_in_review`
+too, but only on a newer backend: up to v0.137.0 they succeed and change the candidate,
+although no apply takes it any more.
+
+#### Apply only what was shown
+
+An apply takes everything that is approved at that moment, also what somebody approved
+after you showed the scan to a person. To rule that out, name what you showed:
+
+- `--expect-candidate-ids` lists every approved candidate that has no feature yet:
+  `review_status` is `approved` and `created_feature_id` is `null`.
+- `--expect-dependency-ids` lists every approved dependency that is not applied yet:
+  `review_status` is `approved` and `apply_action` is `null`.
+
+The two flags go together, and `[]` says that nothing of that kind waits. Take the ids
+from the lists the person confirmed, not from a new read after that. If the lists do not
+match what waits for the apply, for example because somebody approved more or withdrew an
+approval, the server applies nothing and the command exits `1`:
+
+```
+error: nothing was applied: the approved candidates or dependencies of the scan changed after they were read; read them again before you apply (status 409, code scan_changed)
+```
+
+Read both lists again, show them and have them confirmed before the next apply. If they
+equal what you showed before, your ids were incomplete: they have to cover everything
+approved that waits, not only what was approved last.
+
+The comparison needs a Zensu backend newer than v0.137.0. An older server would ignore
+the lists without a word. So the command first asks for an apply that no server can carry
+out, because it names a candidate that does not exist. Only a server that compares answers
+that with `scan_changed`. With an older one the command applies nothing and fails with the
+code `unsupported`: update the server, or let the person decide about an apply without the
+two flags, which also takes whatever somebody approves until it runs.
+
+After the apply the command compares the counts of the answer with your ids. They differ
+only when a server skipped the comparison after all, for example while it is being updated
+from an older version. Then the result is printed as usual, but the command exits `1` and
+the error names both counts.
+
+When a request gets no answer, the error says which one it was: after the check nothing was
+applied, after the apply itself it may have run or not. Running the command again with the
+same ids is safe, because a scan that an apply has completed ends in `scan_not_in_review`.
 
 #### Dependencies of a scan
 
@@ -407,7 +454,11 @@ Its `code` is `dependency_unresolved` (a slug leads to no applied candidate of
 the scan and to no active feature, for example because the candidate was
 rejected), `dependency_cycle`, `dependency_limit_reached`, `dependency_self` or
 `dependency_parent_child`, with the meanings listed under
-[dependencies](#dependencies). No second apply tries a skipped dependency again,
+[dependencies](#dependencies). A backend newer than v0.137.0 also warns with
+`dependency_kind_differs` when the product has the dependency already, but with another
+kind. That one is not skipped: it stays as it is and counts as existing, and the warning
+names both kinds as `existingKind` and `detectedKind`. So count skipped dependencies by
+`dependenciesSkipped`, not by the warnings. No second apply tries a skipped dependency again,
 because the scan is completed: once the cause is gone, add it with
 `dependencies add` or report it in a new scan.
 

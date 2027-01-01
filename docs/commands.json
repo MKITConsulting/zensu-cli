@@ -2990,6 +2990,38 @@
           "hidden": false,
           "deprecated": false
         },
+        "expect-candidate-ids": {
+          "shorthand": "",
+          "takesValue": true,
+          "required": false,
+          "persistent": false,
+          "hidden": false,
+          "deprecated": false
+        },
+        "expect-candidate-ids-file": {
+          "shorthand": "",
+          "takesValue": true,
+          "required": false,
+          "persistent": false,
+          "hidden": false,
+          "deprecated": false
+        },
+        "expect-dependency-ids": {
+          "shorthand": "",
+          "takesValue": true,
+          "required": false,
+          "persistent": false,
+          "hidden": false,
+          "deprecated": false
+        },
+        "expect-dependency-ids-file": {
+          "shorthand": "",
+          "takesValue": true,
+          "required": false,
+          "persistent": false,
+          "hidden": false,
+          "deprecated": false
+        },
         "help": {
           "shorthand": "h",
           "takesValue": false,

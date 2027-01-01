@@ -24,6 +24,12 @@ const ghostDependenciesBackend = "Zensu backend v0.136.0 or later"
 
 const ghostDependenciesUnknown = "this server does not know the dependencies of a ghost scan"
 
+const ghostComparisonBackend = "a Zensu backend newer than v0.137.0"
+
+const ghostScanChanged = "scan_changed"
+
+const absentGhostCandidate = "00000000-0000-0000-0000-000000000000"
+
 const ghostWarningsHelp = "each warning is printed as a \"warning: <message>\" line on stderr after the summary, and --json keeps them in the response's warnings array."
 
 func NewGhostCmd(f *Factory) *cobra.Command {
@@ -45,6 +51,16 @@ func NewGhostCmd(f *Factory) *cobra.Command {
 
 func ghostScanPath(product, scan string) string {
 	return "/api/products/" + product + "/ghost/scans/" + scan
+}
+
+func requireGhostScanIDs(product, scan string) error {
+	if err := requireUUIDFlag("product", product); err != nil {
+		return err
+	}
+	if !uuidFlagPattern.MatchString(scan) {
+		return fmt.Errorf("the scan id must be a UUID, got %q", sanitizeTerminal(scan))
+	}
+	return nil
 }
 
 func ghostScanError(err error, dependencies int) error {
@@ -253,11 +269,8 @@ func newGhostDependenciesCmd(f *Factory) *cobra.Command {
 			if product == "" {
 				return fmt.Errorf("--product is required")
 			}
-			if err := requireUUIDFlag("product", product); err != nil {
+			if err := requireGhostScanIDs(product, args[0]); err != nil {
 				return err
-			}
-			if !uuidFlagPattern.MatchString(args[0]) {
-				return fmt.Errorf("the scan id must be a UUID, got %q", sanitizeTerminal(args[0]))
 			}
 			scanPath := ghostScanPath(product, args[0])
 			raw, err := f.listAll(cmd.Context(), scanPath+"/dependencies", nil, "ghost dependencies")
@@ -404,7 +417,7 @@ func ghostIDs(cmd *cobra.Command, flag string) ([]string, error) {
 	return ids, nil
 }
 
-func ghostDependencyIDs(cmd *cobra.Command, flag string) ([]string, error) {
+func ghostUUIDs(cmd *cobra.Command, flag string) ([]string, error) {
 	ids, err := ghostIDs(cmd, flag)
 	if err != nil {
 		return nil, err
@@ -442,9 +455,13 @@ func jsonOrNull(raw []byte) []byte {
 	return []byte("null")
 }
 
-func ghostReviewVerdict(err error) string {
+func ghostGotNoAnswer(err error) bool {
 	var lost *url.Error
-	if errors.As(err, &lost) {
+	return errors.As(err, &lost)
+}
+
+func ghostReviewVerdict(err error) string {
+	if ghostGotNoAnswer(err) {
 		return "got no answer, so it may be saved or not"
 	}
 	return "failed"
@@ -506,11 +523,11 @@ func newGhostBatchCmd(f *Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			approveDependencies, err := ghostDependencyIDs(cmd, "approve-dependency-ids")
+			approveDependencies, err := ghostUUIDs(cmd, "approve-dependency-ids")
 			if err != nil {
 				return err
 			}
-			rejectDependencies, err := ghostDependencyIDs(cmd, "reject-dependency-ids")
+			rejectDependencies, err := ghostUUIDs(cmd, "reject-dependency-ids")
 			if err != nil {
 				return err
 			}
@@ -554,6 +571,90 @@ func newGhostBatchCmd(f *Factory) *cobra.Command {
 	return cmd
 }
 
+type ghostExpected struct {
+	CandidateIDs  []string `json:"candidateIds"`
+	DependencyIDs []string `json:"dependencyIds"`
+}
+
+type ghostApplyRequest struct {
+	ApplyIDs []string      `json:"applyIds,omitempty"`
+	Expected ghostExpected `json:"expected"`
+}
+
+func (r ghostApplyRequest) send(ctx context.Context, f *Factory, path string) ([]byte, error) {
+	body, err := json.Marshal(r)
+	if err != nil {
+		return nil, err
+	}
+	return f.request(ctx, http.MethodPost, path, body)
+}
+
+func ghostExpectedIDs(cmd *cobra.Command, flag string) ([]string, error) {
+	ids, err := ghostUUIDs(cmd, flag)
+	if err == nil && ids == nil {
+		err = fmt.Errorf("--%s must be a JSON array of UUIDs, got null", flag)
+	}
+	return ids, err
+}
+
+func ghostExpectedState(cmd *cobra.Command) (*ghostExpected, error) {
+	const candidatesFlag, dependenciesFlag = "expect-candidate-ids", "expect-dependency-ids"
+	given := cmd.Flags().Changed(candidatesFlag)
+	if given != cmd.Flags().Changed(dependenciesFlag) {
+		return nil, fmt.Errorf("--%s and --%s go together; pass '[]' when one of them names nothing", candidatesFlag, dependenciesFlag)
+	}
+	if !given {
+		return nil, nil
+	}
+	candidates, err := ghostExpectedIDs(cmd, candidatesFlag)
+	if err != nil {
+		return nil, err
+	}
+	dependencies, err := ghostExpectedIDs(cmd, dependenciesFlag)
+	if err != nil {
+		return nil, err
+	}
+	return &ghostExpected{CandidateIDs: candidates, DependencyIDs: dependencies}, nil
+}
+
+func requireGhostComparison(ctx context.Context, f *Factory, path string) error {
+	_, err := ghostApplyRequest{
+		ApplyIDs: []string{absentGhostCandidate},
+		Expected: ghostExpected{CandidateIDs: []string{absentGhostCandidate}, DependencyIDs: []string{}},
+	}.send(ctx, f, path)
+	if err == nil {
+		return errors.New("this server ran the apply without comparing the scan with the expected ids; look at the scan before you go on")
+	}
+	e, ok := apiErrorOf(err)
+	switch {
+	case ok && e.code == ghostScanChanged:
+		return nil
+	case ok && e.status == http.StatusBadRequest && e.code == "bad_request":
+		return &codedError{code: codeUnsupported, message: "this server does not compare the scan with the expected ids, so nothing was applied; that needs " + ghostComparisonBackend}
+	case ghostGotNoAnswer(err):
+		return fmt.Errorf("the check before the apply got no answer, so nothing was applied: %w", err)
+	}
+	return err
+}
+
+func applyGhostScan(ctx context.Context, f *Factory, path string, expected *ghostExpected) ([]byte, error) {
+	if expected == nil {
+		return f.request(ctx, http.MethodPost, path, nil)
+	}
+	if err := requireGhostComparison(ctx, f, path); err != nil {
+		return nil, err
+	}
+	raw, err := ghostApplyRequest{ApplyIDs: expected.CandidateIDs, Expected: *expected}.send(ctx, f, path)
+	e, ok := apiErrorOf(err)
+	switch {
+	case ok && e.code == ghostScanChanged:
+		return nil, fmt.Errorf("nothing was applied: %w", err)
+	case ghostGotNoAnswer(err):
+		return nil, fmt.Errorf("the apply got no answer, so it may have run or not: %w", err)
+	}
+	return raw, err
+}
+
 type ghostApplyResult struct {
 	FeaturesCreated      int               `json:"featuresCreated"`
 	FeaturesEnriched     int               `json:"featuresEnriched"`
@@ -575,6 +676,40 @@ func (r ghostApplyResult) summary() string {
 		counts += "; nothing approved was waiting, so the apply only completed the scan"
 	}
 	return counts
+}
+
+func distinctUUIDs(ids []string) int {
+	distinct := map[string]bool{}
+	for _, id := range ids {
+		distinct[strings.ToLower(id)] = true
+	}
+	return len(distinct)
+}
+
+func (r ghostApplyResult) requireExpected(expected ghostExpected) error {
+	candidates, dependencies := r.FeaturesCreated+r.FeaturesEnriched, 0
+	for _, count := range []*int{r.DependenciesCreated, r.DependenciesExisting, r.DependenciesSkipped} {
+		if count != nil {
+			dependencies += *count
+		}
+	}
+	wantCandidates, wantDependencies := distinctUUIDs(expected.CandidateIDs), distinctUUIDs(expected.DependencyIDs)
+	if candidates == wantCandidates && dependencies == wantDependencies {
+		return nil
+	}
+	return fmt.Errorf("the apply took %d candidates and %d dependencies, but %d candidates and %d dependencies were expected; look at the scan before you go on", candidates, dependencies, wantCandidates, wantDependencies)
+}
+
+func (r ghostApplyResult) print(out, warnings io.Writer, scan string) error {
+	if _, err := fmt.Fprintf(out, "Applied scan %s: %s\n", scan, r.summary()); err != nil {
+		return err
+	}
+	for _, warning := range r.Warnings {
+		if err := writeWarning(warnings, ghostApplyWarning(warning)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func ghostApplyWarning(data json.RawMessage) string {
@@ -607,6 +742,8 @@ func newGhostApplyCmd(f *Factory) *cobra.Command {
 		Long: "Apply all approved Ghost candidates as real features. Creates features, components, and links test/doc/source files. Set --enrich-existing when the product already has features defined - this links discovered tests, docs, and source files to matching existing features (by slug) instead of failing with a conflict error. Use --enrich-existing by default unless this is the very first scan on an empty product. " +
 			"An apply completes the scan, even when candidates or dependencies are still undecided, so finish the review first. " +
 			"With " + ghostDependenciesBackend + " the same apply adds the approved dependencies. It can apply dependencies alone, and on a partly applied scan with nothing approved left it only completes the scan. A dependency the product has already stays unchanged, and one that cannot be added is skipped with a warning that names both features; the rest is still applied. " +
+			"To apply only what a person has seen, name it: --expect-candidate-ids lists every approved candidate without a feature, --expect-dependency-ids every approved dependency that is not applied yet, and '[]' stands for none. If the lists do not match what waits for the apply, for example because somebody approved more or withdrew an approval, nothing is applied and the command fails with the error code " + ghostScanChanged + ". " +
+			"The comparison needs " + ghostComparisonBackend + "; against an older one the command applies nothing and fails with the error code " + codeUnsupported + ". Without the two flags the apply takes everything that is approved by then. " +
 			"What a completed scan left out goes into a new scan, or for a dependency into \"dependencies add\". An admin can reopen the scan with a rollback in the Zensu web app, but that permanently deletes the features and dependencies the apply created. " +
 			"The server may return warnings, for example when it could not use the scan's repository and linked the source files without one: " + ghostWarningsHelp,
 		Args:         cobra.ExactArgs(1),
@@ -615,32 +752,38 @@ func newGhostApplyCmd(f *Factory) *cobra.Command {
 			if product == "" {
 				return fmt.Errorf("--product is required")
 			}
+			expected, err := ghostExpectedState(cmd)
+			if err == nil && expected != nil {
+				err = requireGhostScanIDs(product, args[0])
+			}
+			if err != nil {
+				return err
+			}
 			path := ghostScanPath(product, args[0]) + "/apply"
 			if enrichExisting {
 				path += "?enrich_existing=true"
 			}
-			raw, err := f.request(cmd.Context(), http.MethodPost, path, nil)
+			raw, err := applyGhostScan(cmd.Context(), f, path, expected)
 			if err != nil {
 				return err
 			}
-			if asJSON {
-				return printJSON(f.Out, raw)
-			}
 			var res ghostApplyResult
 			_ = json.Unmarshal(raw, &res)
-			if _, err = fmt.Fprintf(f.Out, "Applied scan %s: %s\n", args[0], res.summary()); err != nil {
+			if asJSON {
+				err = printJSON(f.Out, raw)
+			} else {
+				err = res.print(f.Out, cmd.ErrOrStderr(), args[0])
+			}
+			if err != nil || expected == nil {
 				return err
 			}
-			for _, warning := range res.Warnings {
-				if err := writeWarning(cmd.ErrOrStderr(), ghostApplyWarning(warning)); err != nil {
-					return err
-				}
-			}
-			return nil
+			return res.requireExpected(*expected)
 		},
 	}
 	cmd.Flags().StringVar(&product, "product", "", "product ID (required)")
 	cmd.Flags().BoolVar(&enrichExisting, "enrich-existing", false, "enrich matching existing features instead of failing on slug conflict")
+	cmd.Flags().String("expect-candidate-ids", "", "JSON array of the approved candidate UUIDs you expect to be applied; only with --expect-dependency-ids")
+	cmd.Flags().String("expect-dependency-ids", "", "JSON array of the approved dependency UUIDs you expect to be applied; only with --expect-candidate-ids")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output raw JSON")
-	return cmd
+	return withValueFiles(cmd, jsonFile("expect-candidate-ids"), jsonFile("expect-dependency-ids"))
 }

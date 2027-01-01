@@ -313,7 +313,7 @@ and flags of each group.
 | `roadmap` | Product roadmaps |
 | `journeys` | User journeys |
 | `security` | Feature security classification, tests, reviews, and posture |
-| `ghost` | Ghost scans and feature candidates |
+| `ghost` | Ghost scans, feature candidates and detected dependencies (see [Dependencies from a ghost scan](#dependencies-from-a-ghost-scan)) |
 | `pulse` | Development sessions |
 | `ai-work` | Authenticated work declarations, progress facts, status reads and result submissions; human acceptance stays in the web UI |
 | `work` | Work orders for autonomous delivery: dispatch, claim, session reporting, questions, decisions |
@@ -461,8 +461,8 @@ accepts `--json` for raw JSON output; on commands that print JSON anyway, such a
 whose API call returns no data, such as `zensu roadmap delete`, have no `--json`.
 
 The paginated list commands (`products list`, `features list`,
-`subfeatures list`, `dependencies list --product`, `journeys list`,
-`journeys steps`, `tiers list`, `roadmap list`, `mocks list`, `wiki list`) read
+`subfeatures list`, `dependencies list --product`, `ghost dependencies`,
+`journeys list`, `journeys steps`, `tiers list`, `roadmap list`, `mocks list`, `wiki list`) read
 every page, 100 items per request, so the table and the `--json` output are not cut off after the first
 page. With `--json` they print one envelope for the whole list,
 `{"data": [...], "total": N, "page": 1, "perPage": N}`, with all N items in
@@ -520,6 +520,48 @@ may close one. The error line ends with the status and the code, such as
 `(status 409, code dependency_exists)`, and the cycle error names the cycle:
 `error: this dependency would close a cycle of requires dependencies: ZEN-7 requires ZEN-9 requires ZEN-12 requires ZEN-7 (status 409, code dependency_cycle)`.
 The commands need Zensu backend v0.129.0 or later.
+
+### Dependencies from a ghost scan
+
+A ghost scan can report the dependencies between features that an analysis of the code found, next
+to its candidates or alone. A person reviews them like the candidates, and the apply adds the
+approved ones to the product:
+
+```bash
+zensu ghost scan --product <product-id> --candidates-file candidates.json --dependencies-file dependencies.json
+zensu ghost dependencies <scan-id> --product <product-id>   # both slugs, review status, confidence, id, evidence
+zensu ghost batch <scan-id> --product <product-id> \
+  --approve-ids '["<candidate-id>"]' --approve-dependency-ids '["<dependency-id>"]'
+zensu ghost apply <scan-id> --product <product-id> --enrich-existing
+```
+
+`dependencies.json` holds one object per dependency. A slug names a candidate of the same scan or an
+active feature of the product, and `kind` is `requires` (the default) or `uses`:
+
+```json
+[
+  {
+    "dependentSlug": "checkout",
+    "prerequisiteSlug": "payments",
+    "kind": "requires",
+    "confidenceScore": 0.9,
+    "evidence": "src/checkout.go:12 calls payments.Charge"
+  }
+]
+```
+
+`ghost batch` reviews candidates and dependencies in two requests that share no transaction. When the
+second one fails, the command exits `1` and its error says what is saved already. `ghost apply` prints
+how many dependencies it created, how many the product had already and how many it skipped, with one
+`warning:` line on stderr for each skipped one. It takes everything that is approved and completes the
+scan, even when candidates or dependencies are still undecided, so finish the review first. From
+backend v0.136.0 on it can consist of dependencies alone, and on a partly applied scan with nothing
+approved left it only completes the scan.
+
+Dependencies of a scan need Zensu backend v0.136.0 or later. An older server stores the candidates and
+drops the dependencies: the command says so in a `warning:` line on stderr, and with `--json` the
+response has no `dependenciesTotal`. There, a scan of dependencies alone, `ghost dependencies` and the
+dependency ids of `ghost batch` fail, and the JSON error line carries the code `unsupported`.
 
 ## Use in CI
 

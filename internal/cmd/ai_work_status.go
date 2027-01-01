@@ -67,7 +67,7 @@ func newAIWorkStatusCmd(f *Factory) *cobra.Command {
 			verdict, probeErr := aiWorkProbeRoute(cmd.Context(), c, workID, true)
 			switch {
 			case verdict == aiWorkRouteMissing:
-				return &codedError{code: aiWorkCodeUnsupported, message: "this server has no work status route yet; update the server to read the status of AI work"}
+				return &codedError{code: codeUnsupported, message: "this server has no work status route yet; update the server to read the status of AI work"}
 			case verdict == aiWorkWorkUnavailable && probeErr == nil:
 				return &codedError{code: "not_found", message: "work not available: the status of a piece of work is read only by its owner"}
 			}

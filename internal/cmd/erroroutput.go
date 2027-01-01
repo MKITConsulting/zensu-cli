@@ -28,6 +28,8 @@ func jsonByDefault(cmd *cobra.Command) *cobra.Command {
 	return cmd
 }
 
+const codeUnsupported = "unsupported"
+
 type codedError struct {
 	code    string
 	message string

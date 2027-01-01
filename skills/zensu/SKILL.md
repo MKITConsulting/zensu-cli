@@ -82,9 +82,9 @@ zensu auth status   # authenticated? against which host?
    `roadmap milestone-delete`, `journeys step-delete`,
    `work repositories remove`) have no `--json`; those print one confirmation
    line. The paginated list commands (`products list`, `features list`,
-   `subfeatures list`, `dependencies list --product`, `journeys list`,
-   `journeys steps`, `tiers list`, `roadmap list`, `mocks list`, `wiki list`)
-   read every page and print one envelope,
+   `subfeatures list`, `dependencies list --product`, `ghost dependencies`,
+   `journeys list`, `journeys steps`, `tiers list`, `roadmap list`,
+   `mocks list`, `wiki list`) read every page and print one envelope,
    `{"data": [...], "total": N, "page": 1, "perPage": N}`, so read their ids
    from `.data[]`. The other list commands print a plain JSON array, and
    `dependencies list <feature>` prints one object with `depends_on`,
@@ -94,8 +94,10 @@ zensu auth status   # authenticated? against which host?
    on its `code`. `code` is absent when the API sent none, and a network, flag
    or validation error carries only `message`. `ai-work status` and
    `ai-work report` add the codes `unsupported`, `not_found` and
-   `ai_work_progress_unit_full` of their own: these carry no `status` and
-   appear only in this line.
+   `ai_work_progress_unit_full` of their own, and `ghost scan`,
+   `ghost dependencies` and `ghost batch` add `unsupported` when the server is
+   too old for the dependencies of a scan: these carry no `status` and appear
+   only in this line.
 3. **Never guess ids.** Resolve product, component, and feature ids with
    `list`/`get` commands or ask the user.
 4. **Status changes go through the dedicated command** —
@@ -123,8 +125,9 @@ zensu auth status   # authenticated? against which host?
     expands `$(…)` and `$name`; inside single quotes an apostrophe ends the
     value. The long values have a file flag next to them: `--description-file`,
     `--findings-file`, `--conditions-file`, `--content-file`, `--note-file`,
-    `--candidates-file`, `--components-file` and `--result-file`, on every
-    command whose `--help` lists one. Pass `-` and feed the value to stdin
+    `--candidates-file`, `--components-file`, `--dependencies-file` and
+    `--result-file`, on every command whose `--help` lists one. Pass `-` and
+    feed the value to stdin
     through a quoted heredoc: it leaves no file behind, so prefer it for
     confidential values such as security review findings. Only one flag per
     command can read stdin, so put a second value in a file of its own: make a
@@ -295,16 +298,19 @@ You analyze the repository yourself and feed the discovered candidates to Zensu:
 
 ```bash
 zensu ghost scan --product <id> (--candidates-file <path> | --candidates '<json-array>') \
-  [--components-file <path>] [--repo-url ...] [--branch ...] --json
-zensu ghost candidates <scan-id> --product <id>  # JSON array, by confidence
-# present candidates to the user, then:
+  [--components-file <path>] [--dependencies-file <path>] \
+  [--repo-url ...] [--branch ...] --json
+zensu ghost candidates <scan-id> --product <id>           # JSON array, by confidence
+zensu ghost dependencies <scan-id> --product <id> --json  # detected dependencies, ids in .data[]
+# present candidates and dependencies to the user, then:
 zensu ghost batch <scan-id> --product <id> \
   --approve-ids '["<uuid>", ...]' --reject-ids '["<uuid>", ...]' \
-  [--reject-reason "<text>"]
-zensu ghost apply <scan-id> --product <id> --enrich-existing
+  [--approve-dependency-ids '["<uuid>", ...]'] [--reject-dependency-ids '["<uuid>", ...]'] \
+  [--reject-reason "<text>"] --json
+zensu ghost apply <scan-id> --product <id> --enrich-existing --json
 ```
 
-Run `zensu ghost scan --help` for the exact candidate JSON shape. Use
+Run `zensu ghost scan --help` for the exact JSON shapes. Use
 `--enrich-existing` by default — it links discovered tests, docs, and source
 files to matching existing features (by slug) instead of failing on conflicts.
 Omit it only on the very first scan of an empty product.
@@ -314,6 +320,38 @@ candidate's slug matches an existing feature or when apply linked source files
 without a repository: `warning: <message>` lines on stderr, or the `warnings`
 array with `--json` (strings from `ghost scan`, objects with `code` and
 `message` from `ghost apply`). Pass them on to the user.
+
+With Zensu backend v0.136.0 or later a scan can also report the dependencies
+between features that you found: pass `--dependencies-file` next to the
+candidates, or alone for a product whose features exist already. Each entry names
+two slugs, each of a candidate in the same scan or of an active feature, with the
+kind (`requires` or `uses`), your confidence from 0 to 1 and the evidence, such
+as `src/checkout.go:12 calls payments.Charge`.
+
+- **Check `dependenciesTotal` in the response of `ghost scan --json`.** When it
+  is missing, the server is too old and stored none of the dependencies; a
+  `warning:` line on stderr says so too. The code `unsupported` means the same
+  for a scan of dependencies alone, for `ghost dependencies` and for the
+  dependency ids of `ghost batch`. Tell the user; do not go on as if the
+  dependencies were recorded.
+- **The review belongs to the user.** `ghost batch` and `ghost apply` need the
+  user's own `zensu auth login`; an API key gets `403 interactive_user_required`.
+- **A batch of candidates and dependencies is two requests.** When the second one
+  fails, the error says which review is saved: repeat only the dependency ids.
+  With a dependency flag `--json` prints `candidates` and `dependencies`, each
+  with its `approved` and `rejected` counts or `null`; fewer than you sent means
+  that the server skipped ids.
+- **Finish the review before you apply.** An apply takes everything approved,
+  which can be dependencies alone, and completes the scan even when candidates or
+  dependencies are still undecided. Then report `dependenciesCreated`,
+  `dependenciesExisting` and `dependenciesSkipped`; each skipped dependency is a
+  warning with its `code`, `dependentSlug` and `prerequisiteSlug`. No second apply
+  tries it again: add it with `dependencies add` once the cause is gone.
+- **Never propose a rollback to catch up on a review.** In the web app it reopens
+  a completed scan, but it permanently deletes the features and dependencies the
+  apply created. Report what was left out in a new scan.
+
+JSON shapes, codes and limits: [reference.md](reference.md#dependencies-of-a-scan).
 
 ### Greenfield: bootstrap from a vision
 

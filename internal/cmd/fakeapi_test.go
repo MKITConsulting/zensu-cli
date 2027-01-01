@@ -24,6 +24,7 @@ type fakeReply struct {
 	Status int
 	Body   any
 	Header map[string]string
+	Abort  bool
 }
 
 type fakeAPI struct {
@@ -59,6 +60,9 @@ func newFakeAPI(t *testing.T, routes map[string]func(recordedRequest) fakeReply)
 			return
 		}
 		reply := handler(req)
+		if reply.Abort {
+			panic(http.ErrAbortHandler)
+		}
 		if reply.Status == 0 {
 			reply.Status = http.StatusOK
 		}

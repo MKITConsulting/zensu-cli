@@ -583,6 +583,7 @@ func TestGhostBatch_ClaimsNothingAboutAReviewWithoutAnAnswer(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		lost       string
+		wantCalls  []string
 		wantText   string
 		wantJSON   string
 		wantPrefix string
@@ -590,6 +591,7 @@ func TestGhostBatch_ClaimsNothingAboutAReviewWithoutAnAnswer(t *testing.T) {
 		{
 			name:       "the second request",
 			lost:       ghostEdgeBatch,
+			wantCalls:  []string{"POST " + ghostCandidateBatch, "POST " + ghostEdgeBatch},
 			wantText:   "Batch review complete: 2 approved, 1 rejected\n",
 			wantJSON:   `{"candidates":` + candidateAnswer + `,"dependencies":null}`,
 			wantPrefix: "the candidate review is saved (2 approved, 1 rejected), but the dependency review got no answer, so it may be saved or not: ",
@@ -597,6 +599,7 @@ func TestGhostBatch_ClaimsNothingAboutAReviewWithoutAnAnswer(t *testing.T) {
 		{
 			name:       "the first request",
 			lost:       ghostCandidateBatch,
+			wantCalls:  []string{"POST " + ghostCandidateBatch},
 			wantPrefix: "the candidate review got no answer, so it may be saved or not, and the dependency review was not sent: ",
 		},
 	} {
@@ -606,15 +609,11 @@ func TestGhostBatch_ClaimsNothingAboutAReviewWithoutAnAnswer(t *testing.T) {
 				name += " with --json"
 			}
 			t.Run(name, func(t *testing.T) {
-				var sent []string
-				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					sent = append(sent, r.URL.Path)
-					if r.URL.Path == tc.lost {
-						panic(http.ErrAbortHandler)
-					}
-					_, _ = w.Write([]byte(candidateAnswer))
-				}))
-				defer srv.Close()
+				routes := map[string]func(recordedRequest) fakeReply{
+					"POST " + ghostCandidateBatch: reply(http.StatusOK, candidateAnswer),
+				}
+				routes["POST "+tc.lost] = func(recordedRequest) fakeReply { return fakeReply{Abort: true} }
+				srv, api := newFakeAPI(t, routes)
 				args := []string{"batch", ghostScan, "--product", depProduct, "--approve-ids", jsonOf(t, []string{ghostCandidateID}), "--approve-dependency-ids", jsonOf(t, []string{depID})}
 				if asJSON {
 					args = append(args, "--json")
@@ -624,8 +623,8 @@ func TestGhostBatch_ClaimsNothingAboutAReviewWithoutAnAnswer(t *testing.T) {
 				if !errors.As(got.err, &lost) || !strings.HasPrefix(got.err.Error(), tc.wantPrefix) {
 					t.Errorf("error = %v, want the lost connection after %q", got.err, tc.wantPrefix)
 				}
-				if last := sent[len(sent)-1]; last != tc.lost {
-					t.Errorf("requests %v, want none after %s", sent, tc.lost)
+				if !slices.Equal(api.summary(), tc.wantCalls) {
+					t.Errorf("requests %v, want %v", api.summary(), tc.wantCalls)
 				}
 				switch {
 				case !asJSON || tc.wantJSON == "":

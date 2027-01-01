@@ -592,11 +592,10 @@ func ghostApplyWarning(data json.RawMessage) string {
 	if strings.Contains(message, dependent) && strings.Contains(message, prerequisite) {
 		return message
 	}
-	skipped := "the dependency of " + dependent + " on " + prerequisite + " was skipped"
 	if message == "" {
-		return skipped
+		message = "no reason given"
 	}
-	return skipped + ": " + message
+	return "the dependency of " + dependent + " on " + prerequisite + ": " + message
 }
 
 func newGhostApplyCmd(f *Factory) *cobra.Command {

@@ -717,7 +717,7 @@ func ghostApplied(features, created, existing, skipped int, warnings ...map[stri
 	}
 }
 
-func ghostSkipped(code, message, dependent, prerequisite string) map[string]any {
+func ghostDependencyWarning(code, message, dependent, prerequisite string) map[string]any {
 	return map[string]any{"code": code, "message": message, "dependentSlug": dependent, "prerequisiteSlug": prerequisite}
 }
 
@@ -737,21 +737,28 @@ func TestGhostApply_NamesTheDependencyCounts(t *testing.T) {
 		{
 			name: "each skipped dependency is one warning that names both features",
 			body: ghostApplied(2, 4, 1, 2,
-				ghostSkipped("dependency_cycle", cycle, "payments", "checkout"),
-				ghostSkipped("dependency_unresolved", orphan, "reports", "payments")),
+				ghostDependencyWarning("dependency_cycle", cycle, "payments", "checkout"),
+				ghostDependencyWarning("dependency_unresolved", orphan, "reports", "payments")),
 			stdout: "2 features created, 0 enriched, 0 components created, 4 dependencies created, 1 existing, 2 skipped\n",
 			stderr: "warning: " + cycle + "\nwarning: " + orphan + "\n",
 		},
 		{
 			name: "a message that leaves a feature out gets both names",
 			body: ghostApplied(1, 0, 0, 3,
-				ghostSkipped("dependency_limit_reached", "'reports' has 500 dependencies already", "reports", "payments"),
-				ghostSkipped("dependency_self", "a feature cannot depend on itself", "self", "feature"),
-				ghostSkipped("dependency_unresolved", " ", "gifts", "coupons")),
+				ghostDependencyWarning("dependency_limit_reached", "'reports' has 500 dependencies already", "reports", "payments"),
+				ghostDependencyWarning("dependency_self", "a feature cannot depend on itself", "self", "feature"),
+				ghostDependencyWarning("dependency_unresolved", " ", "gifts", "coupons")),
 			stdout: "1 features created, 0 enriched, 0 components created, 0 dependencies created, 0 existing, 3 skipped\n",
-			stderr: "warning: the dependency of 'reports' on 'payments' was skipped: 'reports' has 500 dependencies already\n" +
-				"warning: the dependency of 'self' on 'feature' was skipped: a feature cannot depend on itself\n" +
-				"warning: the dependency of 'gifts' on 'coupons' was skipped\n",
+			stderr: "warning: the dependency of 'reports' on 'payments': 'reports' has 500 dependencies already\n" +
+				"warning: the dependency of 'self' on 'feature': a feature cannot depend on itself\n" +
+				"warning: the dependency of 'gifts' on 'coupons': no reason given\n",
+		},
+		{
+			name: "a warning about a dependency that was not skipped does not call it skipped",
+			body: ghostApplied(1, 0, 1, 0,
+				ghostDependencyWarning("dependency_noted", "it was added by hand before", "reports", "payments")),
+			stdout: "1 features created, 0 enriched, 0 components created, 0 dependencies created, 1 existing, 0 skipped\n",
+			stderr: "warning: the dependency of 'reports' on 'payments': it was added by hand before\n",
 		},
 		{
 			name: "a warning about something else stays as it is",
@@ -763,9 +770,9 @@ func TestGhostApply_NamesTheDependencyCounts(t *testing.T) {
 		{
 			name: "control characters in a slug or a message never reach the terminal",
 			body: ghostApplied(0, 0, 0, 1,
-				ghostSkipped("dependency_self", "no"+escape+"[2J\nself", "check"+override+"out", "pay"+escape+"[31mments")),
+				ghostDependencyWarning("dependency_self", "no"+escape+"[2J\nself", "check"+override+"out", "pay"+escape+"[31mments")),
 			stdout: "0 features created, 0 enriched, 0 components created, 0 dependencies created, 0 existing, 1 skipped\n",
-			stderr: "warning: the dependency of 'checkout' on 'pay[31mments' was skipped: no[2Jself\n",
+			stderr: "warning: the dependency of 'checkout' on 'pay[31mments': no[2Jself\n",
 		},
 		{
 			name:   "an apply of dependencies alone",

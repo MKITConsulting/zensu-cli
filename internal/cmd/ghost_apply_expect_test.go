@@ -19,7 +19,7 @@ const (
 
 	ghostChangedMessage = "the approved candidates or dependencies of the scan changed after they were read; read them again before you apply"
 	ghostClosedMessage  = "scan status is 'completed', expected 'review'"
-	ghostUncheckedError = "this server does not compare the scan with the expected ids, so nothing was applied; that needs a Zensu backend newer than v0.137.0"
+	ghostUncheckedError = "this server does not compare the scan with the expected ids, so nothing was applied; that needs Zensu backend v0.138.0 or later"
 )
 
 func ghostRefusal(status int, code, message string) fakeReply {

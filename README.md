@@ -569,7 +569,7 @@ zensu ghost apply <scan-id> --product <product-id> --enrich-existing \
 
 If the lists do not match what waits for the apply, for example because somebody approved more or
 withdrew an approval, nothing is applied and the command fails with the code `scan_changed`. The two
-flags go together, and `[]` stands for none. They need a Zensu backend newer than v0.137.0; against an
+flags go together, and `[]` stands for none. They need Zensu backend v0.138.0 or later; against an
 older one the command applies nothing and fails, and the JSON error line carries the code `unsupported`.
 
 Dependencies of a scan need Zensu backend v0.136.0 or later. An older server stores the candidates and

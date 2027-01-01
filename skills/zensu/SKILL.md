@@ -95,8 +95,8 @@ zensu auth status   # authenticated? against which host?
    or validation error carries only `message`. `ai-work status` and
    `ai-work report` add the codes `unsupported`, `not_found` and
    `ai_work_progress_unit_full` of their own, and `ghost scan`,
-   `ghost dependencies` and `ghost batch` add `unsupported` when the server is
-   too old for the dependencies of a scan: these carry no `status` and appear
+   `ghost dependencies`, `ghost batch` and `ghost apply` add `unsupported` when
+   the server is too old for what you asked: these carry no `status` and appear
    only in this line.
 3. **Never guess ids.** Resolve product, component, and feature ids with
    `list`/`get` commands or ask the user.
@@ -307,7 +307,9 @@ zensu ghost batch <scan-id> --product <id> \
   --approve-ids '["<uuid>", ...]' --reject-ids '["<uuid>", ...]' \
   [--approve-dependency-ids '["<uuid>", ...]'] [--reject-dependency-ids '["<uuid>", ...]'] \
   [--reject-reason "<text>"] --json
-zensu ghost apply <scan-id> --product <id> --enrich-existing --json
+# read both lists again, show what is approved, and with the user's go name exactly that:
+zensu ghost apply <scan-id> --product <id> --enrich-existing --json \
+  --expect-candidate-ids '["<uuid>", ...]' --expect-dependency-ids '["<uuid>", ...]'
 ```
 
 Run `zensu ghost scan --help` for the exact JSON shapes. Use
@@ -341,11 +343,21 @@ as `src/checkout.go:12 calls payments.Charge`.
   With a dependency flag `--json` prints `candidates` and `dependencies`, each
   with its `approved` and `rejected` counts or `null`; fewer than you sent means
   that the server skipped ids.
+- **Apply only what the user saw.** `--expect-candidate-ids` names every approved
+  candidate whose `created_feature_id` is `null`, `--expect-dependency-ids` every
+  approved dependency whose `apply_action` is `null`; pass both, with `[]` for none.
+  Take the ids from the lists you showed, never from a new read after the user agreed.
+  `scan_changed` means that somebody decided something in the meantime and nothing was
+  applied: show the new state and ask again. `unsupported` means that the server is too
+  old to compare, and nothing was applied either: tell the user, and apply without the
+  two flags only when they agree to that.
 - **Finish the review before you apply.** An apply takes everything approved,
   which can be dependencies alone, and completes the scan even when candidates or
   dependencies are still undecided. Then report `dependenciesCreated`,
   `dependenciesExisting` and `dependenciesSkipped`; each skipped dependency is a
-  warning with its `code`, `dependentSlug` and `prerequisiteSlug`. No second apply
+  warning with its `code`, `dependentSlug` and `prerequisiteSlug`. The code
+  `dependency_kind_differs` is no skip: the product has the dependency already with
+  another kind, and it stays as it is. No second apply
   tries it again: add it with `dependencies add` once the cause is gone.
 - **Never propose a rollback to catch up on a review.** In the web app it reopens
   a completed scan, but it permanently deletes the features and dependencies the

@@ -32,7 +32,6 @@ const (
 	progressCodeUnitFull      = "ai_work_progress_unit_full"
 	progressCodeBatchTooLarge = "progress_batch_too_large"
 	progressCodeBodyTooLarge  = "request_too_large"
-	aiWorkCodeUnsupported     = "unsupported"
 
 	progressDefaultRetryAfter = time.Minute
 	progressMaxRetryAfter     = time.Hour

@@ -86,7 +86,7 @@ runs, and the contract cannot see that check: a conditional requirement such as
 `(required unless --blocking)`, a marker followed by more text such as
 `(required; or pass as positional arg)`, and a flag whose usage names no
 requirement at all, such as `--approve-ids` of `zensu ghost batch`, which the
-command needs unless `--reject-ids` is given.
+command needs unless one of its three other id lists is given.
 
 ## Positional arguments
 

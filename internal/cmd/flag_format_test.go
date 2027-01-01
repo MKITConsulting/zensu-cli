@@ -130,8 +130,9 @@ func TestFreeTextFlags_NameTheirTextFormat(t *testing.T) {
 		{[]string{"roadmap", "update"}, "description", "roadmap description (Markdown)"},
 		{[]string{"security", "review"}, "findings", "review findings (Markdown)"},
 		{[]string{"security", "review"}, "conditions", "changes a conditional review asks for (Markdown)"},
-		{[]string{"ghost", "scan"}, "candidates", `JSON array of candidate objects; each "description" is Markdown (required unless --candidates-file)`},
+		{[]string{"ghost", "scan"}, "candidates", `JSON array of candidate objects; each "description" is Markdown (required unless --candidates-file or --dependencies)`},
 		{[]string{"ghost", "scan"}, "components", `optional JSON array of component objects; each "description" is Markdown`},
+		{[]string{"ghost", "scan"}, "dependencies", `optional JSON array of dependency objects; each "evidence" is plain text; a scan of dependencies alone needs no candidates`},
 		{[]string{"tiers", "create"}, "description", "tier description (plain text)"},
 		{[]string{"journeys", "step"}, "description", "step description (plain text)"},
 		{[]string{"journeys", "step"}, "expected-result", "expected outcome of this step (plain text)"},
@@ -143,7 +144,7 @@ func TestFreeTextFlags_NameTheirTextFormat(t *testing.T) {
 		{[]string{"features", "split"}, "reason", "reason for splitting (plain text)"},
 		{[]string{"features", "merge"}, "reason", "reason for merging (plain text)"},
 		{[]string{"ghost", "reject"}, "reason", "rejection reason (plain text)"},
-		{[]string{"ghost", "batch"}, "reject-reason", "reason for rejecting candidates (plain text) (applies to all rejected)"},
+		{[]string{"ghost", "batch"}, "reject-reason", "reason for rejecting candidates and dependencies (plain text) (applies to all rejected)"},
 		{[]string{"dependencies", "add"}, "note", "why the dependency exists, at most 2000 characters (plain text)"},
 		{[]string{"dependencies", "update"}, "note", `new note, at most 2000 characters (plain text); pass "" to clear`},
 		{[]string{"ci", "pull-request"}, "body", "pull request description (Markdown); its references link features too"},
@@ -174,7 +175,7 @@ func TestBootstrapApplyHelp_NamesMarkdownDescriptions(t *testing.T) {
 	}
 }
 
-func TestGhostScanHelp_ShowsCandidateAndComponentSchema(t *testing.T) {
+func TestGhostScanHelp_ShowsCandidateComponentAndDependencySchema(t *testing.T) {
 	scan, _, err := NewRootCmd().Find([]string{"ghost", "scan"})
 	if err != nil {
 		t.Fatal(err)
@@ -187,7 +188,11 @@ func TestGhostScanHelp_ShowsCandidateAndComponentSchema(t *testing.T) {
 	if !ok {
 		t.Fatalf("ghost scan help shows no component schema:\n%s", scan.Long)
 	}
-	components, _, _ = strings.Cut(components, "]. ")
+	components, dependencies, ok := strings.Cut(components, ", --dependencies ")
+	if !ok {
+		t.Fatalf("ghost scan help shows no dependency schema:\n%s", scan.Long)
+	}
+	dependencies, _, _ = strings.Cut(dependencies, "]. ")
 	for _, key := range []string{"slug", "title", "description", "componentSlug", "confidenceScore", "detectedTestFiles", "detectedSourceFiles", "detectedDocFiles", "priority", "estimatedEffort", "securityClassification", "sourceFileAnalyses"} {
 		if !strings.Contains(candidates, `"`+key+`":`) {
 			t.Errorf("candidate schema lacks %q: %s", key, candidates)
@@ -196,6 +201,35 @@ func TestGhostScanHelp_ShowsCandidateAndComponentSchema(t *testing.T) {
 	for _, key := range []string{"slug", "name", "description"} {
 		if !strings.Contains(components, `"`+key+`":`) {
 			t.Errorf("component schema lacks %q: %s", key, components)
+		}
+	}
+	for _, key := range []string{"dependentSlug", "prerequisiteSlug", "kind", "confidenceScore", "evidence"} {
+		if !strings.Contains(dependencies, `"`+key+`":`) {
+			t.Errorf("dependency schema lacks %q: %s", key, dependencies)
+		}
+	}
+}
+
+func TestGhostHelp_NamesWhatAnApplyClosesAndTheBackendForDependencies(t *testing.T) {
+	for name, wants := range map[string][]string{
+		"scan":         {"Zensu backend v0.136.0 or later", "its response has no dependenciesTotal", "the error code unsupported"},
+		"dependencies": {"Zensu backend v0.136.0 or later", "the error code unsupported"},
+		"batch":        {"Zensu backend v0.136.0 or later", "the two share no transaction", "the candidate review stays saved"},
+		"apply": {
+			"Zensu backend v0.136.0 or later",
+			"it can apply dependencies alone",
+			"completes the scan, even when candidates or dependencies are still undecided",
+			"on a partly applied scan with nothing approved left it only completes the scan",
+		},
+	} {
+		sub, _, err := NewRootCmd().Find([]string{"ghost", name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(sub.Long, want) {
+				t.Errorf("ghost %s help must say %q, got:\n%s", name, want, sub.Long)
+			}
 		}
 	}
 }

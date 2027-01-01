@@ -206,6 +206,7 @@ var valueFileFlags = []struct {
 	{[]string{"link", "docs"}, "content", false},
 	{[]string{"ghost", "scan"}, "candidates", true},
 	{[]string{"ghost", "scan"}, "components", true},
+	{[]string{"ghost", "scan"}, "dependencies", true},
 	{[]string{"ci", "pull-request"}, "body", false},
 }
 
@@ -339,6 +340,7 @@ func TestValueFileFlags_LeaveFileNameCompletionToTheShell(t *testing.T) {
 func TestValueFiles_ReachTheRequestBody(t *testing.T) {
 	candidates := "[{\"slug\":\"csv-export\",\"title\":\"CSV export\",\"description\":\"Adds a `--csv` switch; it's opt-in.\"}]\n"
 	components := "[{\"slug\":\"exports\",\"name\":\"Exports\",\"description\":\"`$(id)` stays literal\"}]\n"
+	dependencies := "[{\"dependentSlug\":\"csv-export\",\"prerequisiteSlug\":\"reports\",\"evidence\":\"`$(id)` stays literal; it's <text>\"}]\n"
 	result := "{\"components\":[],\"features\":[{\"title\":\"it's `x`\",\"slug\":\"x\"}]}\n"
 	cases := []struct {
 		name          string
@@ -365,6 +367,7 @@ func TestValueFiles_ReachTheRequestBody(t *testing.T) {
 		{"link docs", NewLinkCmd, []string{"docs", "f1", "--doc-type", "user_facing"}, "content", shellHostileText, "POST /api/features/f1/docs", "", "content"},
 		{"ghost scan candidates", NewGhostCmd, []string{"scan", "--product", "p1"}, "candidates", candidates, "POST /api/products/p1/ghost/scans", "", "candidates"},
 		{"ghost scan components", NewGhostCmd, []string{"scan", "--product", "p1", "--candidates", "[]"}, "components", components, "POST /api/products/p1/ghost/scans", "", "components"},
+		{"ghost scan dependencies", NewGhostCmd, []string{"scan", "--product", "p1"}, "dependencies", dependencies, "POST /api/products/p1/ghost/scans", "", "dependencies"},
 		{"ci pull-request", NewCICmd, []string{"pull-request", "--product", ciTestProduct, "--number", "5", "--title", "Rotate"}, "body", shellHostileText, "POST /api/ci/pull-requests", "", "body"},
 	}
 	srv, _ := newFakeAPI(t, map[string]func(recordedRequest) fakeReply{})
@@ -438,7 +441,10 @@ func TestValueFiles_FailBeforeAnyRequest(t *testing.T) {
 		{"inline value and file", NewFeaturesCmd, []string{"update", "f1", "--description", "x", "--description-file", valid}, "if any flags in the group [description description-file] are set none of the others can be"},
 		{"two values on stdin", NewSecurityCmd, []string{"review", "f1", "--reviewer", "me", "--status", "conditional", "--findings-file", "-", "--conditions-file", "-"}, "--findings-file and --conditions-file both read stdin"},
 		{"JSON keeps its own validation", NewGhostCmd, []string{"scan", "--product", "p1", "--candidates-file", valid}, "--candidates must be a JSON array: "},
-		{"no candidates in either form", NewGhostCmd, []string{"scan", "--product", "p1"}, "--candidates or --candidates-file is required"},
+		{"dependencies keep their own validation", NewGhostCmd, []string{"scan", "--product", "p1", "--dependencies-file", valid}, "--dependencies must be a JSON array: "},
+		{"one dependency without its array", NewGhostCmd, []string{"scan", "--product", "p1", "--candidates", "[]", "--dependencies", "{}"}, "--dependencies must be a JSON array: "},
+		{"candidates and dependencies on stdin", NewGhostCmd, []string{"scan", "--product", "p1", "--candidates-file", "-", "--dependencies-file", "-"}, "--candidates-file and --dependencies-file both read stdin"},
+		{"neither candidates nor dependencies in either form", NewGhostCmd, []string{"scan", "--product", "p1"}, "--candidates or --candidates-file is required, unless --dependencies or --dependencies-file is given"},
 		{"no vision content in either form", NewProductsCmd, []string{"vision-create", "--title", "t"}, "--content or --content-file is required"},
 		{"no bootstrap result in either form", NewProductsCmd, []string{"bootstrap-apply", "v1"}, "--result or --result-file is required"},
 		{"no wiki page content in either form", NewWikiCmd, []string{"create", "--product", "p1", "--title", "t"}, "--product, --title and --content (or --content-file) are required"},

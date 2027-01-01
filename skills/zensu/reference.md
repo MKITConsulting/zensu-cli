@@ -67,9 +67,9 @@ the JSON error line (see [Errors](#errors)). Only the `auth`, `meta` and
 `work repositories remove` print one confirmation line.
 
 The paginated list commands (`products list`, `features list`,
-`subfeatures list`, `dependencies list --product`, `journeys list`,
-`journeys steps`, `tiers list`, `roadmap list`, `mocks list`, `wiki list`) read
-every page. With `--json` they
+`subfeatures list`, `dependencies list --product`, `ghost dependencies`,
+`journeys list`, `journeys steps`, `tiers list`, `roadmap list`, `mocks list`,
+`wiki list`) read every page. With `--json` they
 print one envelope for the whole list, `{"data": [...], "total": N, "page": 1, "perPage": N}`.
 If fewer items arrive than the server's total, because pages overlapped or
 shifted while they were read, the list is read once more; if the second read is
@@ -97,7 +97,9 @@ error: the order is held by another attempt or its lease expired; stop without f
 `message` is the error text without the status suffix. `status` and `code` are
 left out when absent, so a network, flag or validation error carries only
 `message`. Three codes are the CLI's own verdicts and come without a `status`:
-`unsupported` and `not_found` from `ai-work status`, and
+`unsupported`, when the server is too old, from `ai-work status` and, for the
+dependencies of a scan, from `ghost scan`, `ghost dependencies` and
+`ghost batch`; `not_found` from `ai-work status`; and
 `ai_work_progress_unit_full` from `ai-work report`. They appear only in this
 line, never in the `error:` text. The line follows the `--json` flag, not a
 command's default output: commands that print JSON by default, such as
@@ -122,7 +124,7 @@ encoded, so GitHub Actions shows them as annotations.
 | `roadmap` | Roadmaps and milestones |
 | `journeys` | User journeys, steps, health analysis |
 | `security` | Classification, security tests, reviews, score, posture |
-| `ghost` | Ghost scans and feature candidates (brownfield import) |
+| `ghost` | Ghost scans, feature candidates and detected dependencies (brownfield import) |
 | `pulse` | Development sessions |
 | `ai-work` | Authenticated work declarations, progress facts, status reads and result submissions |
 | `work` | Work orders: dispatch, claim, session reporting, questions, human decisions, policy, repositories |
@@ -304,15 +306,19 @@ refuses each of them from the CLI with a `400`.
 ### ghost
 
 ```
-zensu ghost scan --product <id> (--candidates '<json-array>' | --candidates-file <path>)
+zensu ghost scan --product <id> [--candidates '<json-array>' | --candidates-file <path>]
+    [--dependencies '<json-array>' | --dependencies-file <path>]   # candidates, dependencies or both
     [--components '<json-array>' | --components-file path]
-    [--repo-url u] [--branch b] [--source api|mcp|web_ui]   # see --help for the candidate shape; descriptions are Markdown
+    [--repo-url u] [--branch b] [--source api|mcp|web_ui]   # see --help for the JSON shapes; descriptions are Markdown
 zensu ghost candidates <scan-id> --product <id>     # JSON array, by confidence
+zensu ghost dependencies <scan-id> --product <id> [--json]   # detected dependencies, by confidence
 zensu ghost approve <scan-id> <candidate-id> --product <id>
 zensu ghost reject <scan-id> <candidate-id> --product <id> [--reason text]
-zensu ghost batch <scan-id> --product <id> [--approve-ids '<json-uuids>']
-    [--reject-ids '<json-uuids>'] [--reject-reason text]
-zensu ghost apply <scan-id> --product <id> [--enrich-existing]
+zensu ghost batch <scan-id> --product <id>          # at least one of the four id lists
+    [--approve-ids '<json-uuids>'] [--reject-ids '<json-uuids>']
+    [--approve-dependency-ids '<json-uuids>'] [--reject-dependency-ids '<json-uuids>']
+    [--reject-reason text] [--json]
+zensu ghost apply <scan-id> --product <id> [--enrich-existing] [--json]
 ```
 
 `apply` creates features, components, and links test/doc/source files. Use
@@ -327,6 +333,80 @@ example, when a candidate's slug matches an existing feature of the product;
 its warnings are plain strings. `apply` warns, for example, when it could not
 use the scan's repository and linked the source files without one; each of its
 warnings has a `code` and a `message`. Pass these warnings on to the user.
+
+`approve`, `reject`, `batch` and `apply` are decisions of a person: they need a
+login with `zensu auth login`, and the server refuses an API key with
+`403 interactive_user_required`. `scan`, `candidates` and `dependencies` accept
+an API key too.
+
+#### Dependencies of a scan
+
+A scan can also report the dependencies between features that an analysis found,
+next to its candidates or alone, for example for a product whose features were
+imported before. This needs Zensu backend v0.136.0 or later. An entry of
+`--dependencies` names the feature that depends (`dependentSlug`) and its
+prerequisite (`prerequisiteSlug`). `kind` is `requires`, the default, or `uses`,
+as described under [dependencies](#dependencies); `confidenceScore` goes from 0
+to 1; `evidence` says in plain text where the code shows it. A slug names a
+candidate of the same scan or an active feature of the product. The server
+stores all entries or none: an unknown slug, a repeated pair, a feature that
+depends on itself, an unknown kind or evidence over 2000 characters ends in a
+`400` that names the entry, counted from 0 (`dependency 3: …`). A scan holds at
+most 1000 dependencies, and the whole request at most 1 MiB.
+
+The summary line of `scan` names both counts; `--json` carries them as
+`scan.candidates_total` and `dependenciesTotal`. A server older than v0.136.0
+stores the candidates and drops the dependencies. Its response has no
+`dependenciesTotal`, and one `warning: <message>` line on stderr says so, with
+`--json` too. It refuses a scan of dependencies alone; that scan, `dependencies`
+and the dependency ids of `batch` fail there with the code `unsupported` (see
+[Errors](#errors)).
+
+`dependencies` reads every page and prints one row per detected dependency,
+highest confidence first: both slugs, the kind, the review status (`pending`,
+`approved` or `rejected`), the apply action, the confidence, the id that `batch`
+takes, and the evidence. With `--json` it prints the envelope of the paginated
+lists; its rows carry `id`, `dependent_slug`, `prerequisite_slug`, `kind`,
+`confidence_score`, `evidence`, `review_status`, `rejection_reason`,
+`apply_action` and `created_dependency_id`. `apply_action` is `null` until an
+apply adds the dependency (`created`) or finds that the product has it already
+(`existing`).
+
+`batch` takes at most 200 candidate ids and at most 1000 dependency ids, and
+`--reject-reason` goes to everything it rejects. It reviews candidates and
+dependencies in two requests that share no transaction, the candidates first.
+When the second one fails, the command exits `1` and the error says what is
+saved, so a retry needs only the dependency ids:
+
+```
+error: the candidate review is saved (2 approved, 1 rejected), but the dependency review failed: <message> (status 503, code resource_busy)
+```
+
+With `--json`, a call with one kind of ids prints the server's
+`{"approved": N, "rejected": N}`. A call with both prints
+`{"candidates": {...}, "dependencies": {...}}`, each with that answer inside;
+`dependencies` is `null` when that review failed. The counts cover what the
+server changed: it skips an id of another scan and a dependency that is applied
+already, without an error.
+
+`apply` adds the approved dependencies after the features, with the source
+`ghost_scan` and the evidence as their note. A pair the product has already stays
+unchanged. The summary line counts the dependencies that were created, existed or
+were skipped; in JSON these are `dependenciesCreated`, `dependenciesExisting` and
+`dependenciesSkipped`, and an older server sends none of the three. Every skipped
+dependency is one warning that names both features, and the rest is still applied.
+With `--json` the warning also carries `dependentSlug` and `prerequisiteSlug`.
+Its `code` is `dependency_unresolved` (a slug leads to no applied candidate of
+the scan and to no active feature, for example because the candidate was
+rejected), `dependency_cycle`, `dependency_limit_reached`, `dependency_self` or
+`dependency_parent_child`, with the meanings listed under
+[dependencies](#dependencies).
+
+An apply takes everything that is approved, which can be dependencies alone, and
+completes the scan, even when candidates or dependencies are still undecided. On
+a partly applied scan with nothing approved left it only completes the scan, and
+the summary line says so. A completed scan takes no more reviews; only an admin's
+rollback in the Zensu web app opens it again.
 
 ### ai-work
 

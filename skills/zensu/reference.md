@@ -348,11 +348,12 @@ imported before. This needs Zensu backend v0.136.0 or later. An entry of
 prerequisite (`prerequisiteSlug`). `kind` is `requires`, the default, or `uses`,
 as described under [dependencies](#dependencies); `confidenceScore` goes from 0
 to 1; `evidence` says in plain text where the code shows it. A slug names a
-candidate of the same scan or an active feature of the product. The server
-stores all entries or none: an unknown slug, a repeated pair, a feature that
-depends on itself, an unknown kind or evidence over 2000 characters ends in a
-`400` that names the entry, counted from 0 (`dependency 3: …`). A scan holds at
-most 1000 dependencies, and the whole request at most 1 MiB.
+candidate of the same scan or an active feature of the product. One bad entry
+makes the server refuse the whole scan, candidates included: an unknown slug, a
+repeated pair, a feature that depends on itself, an unknown kind or evidence over
+2000 characters ends in a `400` that names the entry, counted from 0
+(`dependency 3: …`). A scan holds at most 1000 dependencies, and the whole
+request at most 1 MiB.
 
 The summary line of `scan` names both counts; `--json` carries them as
 `scan.candidates_total` and `dependenciesTotal`. A server older than v0.136.0
@@ -405,8 +406,9 @@ rejected), `dependency_cycle`, `dependency_limit_reached`, `dependency_self` or
 An apply takes everything that is approved, which can be dependencies alone, and
 completes the scan, even when candidates or dependencies are still undecided. On
 a partly applied scan with nothing approved left it only completes the scan, and
-the summary line says so. A completed scan takes no more reviews; only an admin's
-rollback in the Zensu web app opens it again.
+the summary line says so; on a scan that was never applied, nothing approved ends
+in a `400`. A completed scan takes no more reviews; only an admin's rollback in
+the Zensu web app opens it again.
 
 ### ai-work
 

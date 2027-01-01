@@ -370,7 +370,7 @@ Read both lists again, show them and have them confirmed before the next apply. 
 equal what you showed before, your ids were incomplete: they have to cover everything
 approved that waits, not only what was approved last.
 
-The comparison needs a Zensu backend newer than v0.137.0. An older server would ignore
+The comparison needs Zensu backend v0.138.0 or later. An older server would ignore
 the lists without a word. So the command first asks for an apply that no server can carry
 out, because it names a candidate that does not exist. Only a server that compares answers
 that with `scan_changed`. With an older one the command applies nothing and fails with the
@@ -454,7 +454,7 @@ Its `code` is `dependency_unresolved` (a slug leads to no applied candidate of
 the scan and to no active feature, for example because the candidate was
 rejected), `dependency_cycle`, `dependency_limit_reached`, `dependency_self` or
 `dependency_parent_child`, with the meanings listed under
-[dependencies](#dependencies). A backend newer than v0.137.0 also warns with
+[dependencies](#dependencies). From v0.138.0 on the backend also warns with
 `dependency_kind_differs` when the product has the dependency already, but with another
 kind. That one is not skipped: it stays as it is and counts as existing, and the warning
 names both kinds as `existingKind` and `detectedKind`. So count skipped dependencies by

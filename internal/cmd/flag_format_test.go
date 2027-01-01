@@ -224,7 +224,7 @@ func TestGhostHelp_NamesWhatAnApplyClosesAndTheBackendForDependencies(t *testing
 			"lists every approved candidate without a feature",
 			"every approved dependency that is not applied yet",
 			"nothing is applied and the command fails with the error code scan_changed",
-			"The comparison needs a Zensu backend newer than v0.137.0; against an older one the command applies nothing and fails with the error code unsupported",
+			"The comparison needs Zensu backend v0.138.0 or later; against an older one the command applies nothing and fails with the error code unsupported",
 			"Without the two flags the apply takes everything that is approved by then",
 		},
 	} {

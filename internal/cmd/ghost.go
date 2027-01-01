@@ -24,7 +24,7 @@ const ghostDependenciesBackend = "Zensu backend v0.136.0 or later"
 
 const ghostDependenciesUnknown = "this server does not know the dependencies of a ghost scan"
 
-const ghostComparisonBackend = "a Zensu backend newer than v0.137.0"
+const ghostComparisonBackend = "Zensu backend v0.138.0 or later"
 
 const ghostScanChanged = "scan_changed"
 
